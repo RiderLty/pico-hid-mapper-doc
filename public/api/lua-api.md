@@ -246,6 +246,88 @@ end
 
 ---
 
+## 脚本参数（define_param / get_param）
+
+脚本参数是**给用户调的设置**：键位、数值、枚举、开关、文本。值存在设备 KV 里，
+面板「Lua 工作台 → 参数」页会自动生成表单；**默认值写在脚本里、不落盘**，只有用户
+改过的值才会存下来。
+
+### 声明参数（模块顶层）
+
+```lua
+local fire = define_param("压枪/开火键", {
+    type = "key", default = 0x0100, key_kind = "mouse",
+})
+local sens = define_param("压枪/灵敏度", {
+    type = "number", default = 1.5, min = 0.1, max = 5, step = 0.1, unit = "x",
+})
+local enabled = define_param("压枪/启用", { type = "bool", default = true })
+```
+
+| 函数 | 参数 | 返回 | 说明 |
+|------|------|------|------|
+| `define_param(path, spec)` | `path`: string；`spec`: table | 有效值 | **只能在模块顶层调用一次**。注册参数并返回：用户设置过就是设置值，否则是 `default`。 |
+| `get_param(path[, default])` | `path`: string；`default`: 任意 | 有效值 | 运行期只读；没注册或没设置时返回 `default`（缺省 `nil`）。 |
+
+**path 固定两段**：`"框体/参数名"`。第一段是面板里的框体标题；整条 path 既是唯一 ID
+也是显示名。两段都不能为空、单段 ≤48 字节、整条 ≤80 字节、不能含控制字符。
+
+### spec 字段
+
+| 字段 | 适用类型 | 说明 |
+|------|----------|------|
+| `type` | 全部 | `bool` / `int` / `number` / `text` / `key` / `enum` |
+| `default` | 全部 | 用户没设置时的值。`enum` 用 1 基 index（见下） |
+| `desc` | 全部 | 可选，面板里的说明文字（≤96 字节） |
+| `min` / `max` / `step` | `int` / `number` | 可选；有 min/max 时面板显示滑条 |
+| `unit` | `int` / `number` | 可选，显示在数值后面（如 `x`、`ms`） |
+| `max_len` | `text` | 可选，1..64 字节，缺省 64 |
+| `key_kind` | `key` | 可选：`keyboard` / `mouse` / `gamepad` / `any`（缺省 any） |
+| `options` | `enum` | 1..8 项，每项 `{ value = "auto", label = "自动" }`；`label` 可省略 |
+
+返回类型：`bool`→boolean，`int`/`key`/`enum`→整数，`number`→数字，`text`→字符串。
+
+### 枚举：存 value，Lua 拿 index
+
+- KV **只存选中项的 `value` 字符串**，不存 index、不存 label。
+- `define_param` 返回该 value 在当前 `options` 里的 **1 基 index**；脚本里用
+  `if mode == 1 then ... end` 判断。
+- **选项顺序是脚本契约**：重排 `options` 后 index 会变，判断逻辑要同步改；存 value
+  保证用户的选择不会因为重排而丢失。
+- `default` 是 1 基 index；存的值不在 options 里时回到默认 index。
+
+### 键位：统一 16 位 code
+
+`key` 的值是统一 16 位 code（与映射配置、`input_remap` 一致）：键盘 `0x0000|HID Usage`、
+鼠标 `0x0100|按钮`、手柄 `0x0200|BTN`。
+
+```lua
+local fire = define_param("压枪/开火键", { type = "key", default = 0x0100, key_kind = "mouse" })
+enable_listen_mouse_btn(fire & 0xFF)
+function on_mouse_btn(btn, down)
+    if btn == (fire & 0xFF) then return true end
+end
+```
+
+轮询可以直接 `is_code_down(fire)`；事件回调（`on_key` / `on_mouse_btn` /
+`on_gamepad_btn`）收到的是**各设备原始编号**，要按 `key_kind` 选对应回调并把 code
+取低 8 位。
+
+### 保存与生效
+
+- 面板「参数」页改完点「保存并重载」：只把与默认值/已存值不同的项写进 KV，然后
+  **重载解释器**——模块顶层重新执行、`init()` 重新调用，运行中的触点/协程/计时会重置。
+- 顶层的 local 会拿到新值；`init()`/`tick()` 里想再取一次用 `get_param()`。
+- 参数值是**设备本地**的，不随 `.luaproj` 导出；换设备/换浏览器从默认值开始。
+- 模块被停用、或参数定义被删掉后，已存值仍保留：面板底部「已禁用」区显示原始值，
+  可以逐条删除；重新启用模块后值继续生效。
+- 上限：一次装载最多 32 个参数；同 path 重复注册时先注册的赢。
+
+**常见坑**：`define_param` 写在 `init()`/`tick()` 里不会进面板（只返回当前值）；
+改参数类型后旧值类型不匹配会回默认；默认值改了只影响没自定义过的用户。
+
+---
+
 ## 触摸输出
 
 | 函数 | 说明 |
