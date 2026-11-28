@@ -276,12 +276,12 @@ local enabled = define_param("压枪/启用", { type = "bool", default = true })
 
 | 字段 | 适用类型 | 说明 |
 |------|----------|------|
-| `type` | 全部 | `bool` / `int` / `number` / `text` / `key` / `enum` / `point` |
-| `default` | 全部 | 用户没设置时的值。`enum` 用 1 基 index；`point` 用点数组（见下） |
+| `type` | 全部 | `bool` / `int` / `number` / `text` / `hex` / `key` / `enum` / `point` |
+| `default` | 全部 | 用户没设置时的值。`enum` 用 1 基 index；`point` 用点数组；`hex` 用十六进制字符串（见下） |
 | `desc` | 全部 | 可选，面板里的说明文字（≤96 字节） |
 | `min` / `max` / `step` | `int` / `number`；`point` 的 min/max 是点数 | `int`/`number` 有 min/max 时面板显示滑条；`point` 见下 |
 | `unit` | `int` / `number` | 可选，显示在数值后面（如 `x`、`ms`） |
-| `max_len` | `text` | 可选，1..64 字节，缺省 64 |
+| `max_len` | `text` / `hex` | `text` 1..64 字节（缺省 64）；`hex` 1..32 字节（缺省 16） |
 | `key_kind` | `key` | 可选：`keyboard` / `mouse` / `gamepad` / `any`（缺省 any） |
 | `options` | `enum` | 1..8 项，每项 `{ value = "auto", label = "自动" }`；`label` 可省略 |
 
@@ -335,6 +335,23 @@ local route = define_param("坐标/路径", {
 - 可以直接 `touch_down(p.x, p.y)`；归一化用 `p.x / 0x7FFFFFFE`。
 - 面板「点选」按钮打开截图点选，每点可拖动/调半径；点选数量必须满足 min..max。
 - 上限 8 个点；没有手动输入兜底，必须在带截图的 PICO 面板里点选。
+
+### 十六进制（hex）
+
+`hex` 是文本旁的可选变体：面板填**十六进制字符串**，Lua 收到**原始字节串**
+（Lua 的 string 本身就是字节数组，用 `#s` / `s:byte(i)` 访问）。
+
+```lua
+local data = define_param("协议/数据帧", {
+    type = "hex", default = "DE AD BE EF", max_len = 8,
+})
+-- data == "\xDE\xAD\xBE\xEF"，#data == 4
+```
+
+- `default` 是十六进制字符串；允许空格/冒号/短横/`0x`，保存时规范化为大写无分隔符。
+- `max_len` 是**解码后的字节数**（1..32，缺省 16）；面板输入框最多 2×max_len 个 hex 字符。
+- 非法/奇数位 hex 无法保存；面板提示“需要偶数个十六进制字符”。
+- KV 存规范化后的 hex 字符串；Lua 侧拿到解码后的字节。
 
 ### 保存与生效
 
