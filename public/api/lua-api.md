@@ -248,7 +248,7 @@ end
 
 ## 脚本参数（define_param / get_param）
 
-脚本参数是**给用户调的设置**：键位、数值、枚举、开关、文本。值存在设备 KV 里，
+脚本参数是**给用户调的设置**：键位、数值、枚举、开关、文本、坐标。值存在设备 KV 里，
 面板「Lua 工作台 → 参数」页会自动生成表单；**默认值写在脚本里、不落盘**，只有用户
 改过的值才会存下来。
 
@@ -276,16 +276,16 @@ local enabled = define_param("压枪/启用", { type = "bool", default = true })
 
 | 字段 | 适用类型 | 说明 |
 |------|----------|------|
-| `type` | 全部 | `bool` / `int` / `number` / `text` / `key` / `enum` |
-| `default` | 全部 | 用户没设置时的值。`enum` 用 1 基 index（见下） |
+| `type` | 全部 | `bool` / `int` / `number` / `text` / `key` / `enum` / `point` |
+| `default` | 全部 | 用户没设置时的值。`enum` 用 1 基 index；`point` 用点数组（见下） |
 | `desc` | 全部 | 可选，面板里的说明文字（≤96 字节） |
-| `min` / `max` / `step` | `int` / `number` | 可选；有 min/max 时面板显示滑条 |
+| `min` / `max` / `step` | `int` / `number`；`point` 的 min/max 是点数 | `int`/`number` 有 min/max 时面板显示滑条；`point` 见下 |
 | `unit` | `int` / `number` | 可选，显示在数值后面（如 `x`、`ms`） |
 | `max_len` | `text` | 可选，1..64 字节，缺省 64 |
 | `key_kind` | `key` | 可选：`keyboard` / `mouse` / `gamepad` / `any`（缺省 any） |
 | `options` | `enum` | 1..8 项，每项 `{ value = "auto", label = "自动" }`；`label` 可省略 |
 
-返回类型：`bool`→boolean，`int`/`key`/`enum`→整数，`number`→数字，`text`→字符串。
+返回类型：`bool`→boolean，`int`/`key`/`enum`→整数，`number`→数字，`text`→字符串，`point`→点数组。
 
 ### 枚举：存 value，Lua 拿 index
 
@@ -312,6 +312,29 @@ end
 轮询可以直接 `is_code_down(fire)`；事件回调（`on_key` / `on_mouse_btn` /
 `on_gamepad_btn`）收到的是**各设备原始编号**，要按 `key_kind` 选对应回调并把 code
 取低 8 位。
+
+### 坐标（point）
+
+`point` 让用户在截图上点选坐标（复用 AI 屏幕点选）。坐标与 `touch_*` 同一空间：
+每个点 `{ x, y, r }` 都是整数 **0..0x7FFFFFFE**（x 向右、y 向下，r 是半径）。
+
+```lua
+local drop = define_param("坐标/落点", {
+    type = "point", min = 1, max = 1,
+    default = { { x = 0x3FFFFFFF, y = 0x3FFFFFFF, r = 34359738 } },
+})
+local route = define_param("坐标/路径", {
+    type = "point", min = 2, max = 4,
+    default = { { x = 0x19999999, y = 0x19999999, r = 34359738 },
+                { x = 0x66666666, y = 0x66666666, r = 34359738 } },
+})
+```
+
+- `min` / `max` 是**点数**（1..8），不是坐标范围；`default` 必须是点数组，点数在 min..max。
+- **Lua 侧统一拿到数组**（即使 `max == 1`）：`drop[1].x`、`#route`、`route[2].r`。
+- 可以直接 `touch_down(p.x, p.y)`；归一化用 `p.x / 0x7FFFFFFE`。
+- 面板「点选」按钮打开截图点选，每点可拖动/调半径；点选数量必须满足 min..max。
+- 上限 8 个点；没有手动输入兜底，必须在带截图的 PICO 面板里点选。
 
 ### 保存与生效
 
