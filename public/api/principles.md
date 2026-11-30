@@ -130,6 +130,7 @@ Lua 脚本通过 WebUI 上传管理，支持暂停/恢复/停止。脚本中使�
 | WebSocket | `ws://192.168.73.1/ws` | 双向实时通信（自定义事件 → 设备，日志 ← 设备） |
 | HID 触屏 | 手机 Type-C 口 HID 报告 | 向手机输出触屏事件 |
 | UART（MAKCU） | 板载 USB 转串口（UART GPIO2/3），115200 开口，可切到 4M | 上位机键鼠控制协议，详见 [串口协议（MAKCU）](/api/serial-api) |
+| UDP（KMBox Net） | USB 网卡，默认端口 16896（可改） | 与串口协议三选一的键鼠控制协议，详见 [串口协议](/api/serial-api) 的 KMBox Net 一节 |
 
 ### Android 手机访问
 
