@@ -8,10 +8,92 @@
 
 ## 第一步：连接设备
 
-1. **USB-A 两个口**分别连接键盘、鼠标或手柄。
-2. **手机 Type-C 口**（标有手机插口）连接手机；
+<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:16px; margin:16px 0;">
+  <figure style="margin:0; text-align:center;">
+    <div class="board-shot">
+      <img loading="lazy" src="/raw-board.png" alt="裸板接口与按键：连接键鼠、连接手机、串口插口、RST / BOOT 按键">
+      <svg class="board-leaders" viewBox="0 0 1515 1458" aria-hidden="true">
+        <g class="board-leaders-halo">
+          <line x1="900" y1="240" x2="1170" y2="400"></line>
+          <line x1="1035" y1="320" x2="1280" y2="150"></line>
+          <line x1="300" y1="915" x2="210" y2="1160"></line>
+          <line x1="590" y1="1125" x2="380" y2="1340"></line>
+          <line x1="310" y1="140" x2="568" y2="330"></line>
+          <line x1="200" y1="310" x2="462" y2="433"></line>
+        </g>
+        <g class="board-leaders-lines">
+          <line x1="900" y1="240" x2="1170" y2="400"></line>
+          <line x1="1035" y1="320" x2="1280" y2="150"></line>
+          <line x1="300" y1="915" x2="210" y2="1160"></line>
+          <line x1="590" y1="1125" x2="380" y2="1340"></line>
+          <line x1="310" y1="140" x2="568" y2="330"></line>
+          <line x1="200" y1="310" x2="462" y2="433"></line>
+        </g>
+        <circle cx="900" cy="240" r="18"></circle>
+        <circle cx="1170" cy="400" r="18"></circle>
+        <circle cx="300" cy="915" r="18"></circle>
+        <circle cx="590" cy="1125" r="18"></circle>
+        <circle cx="568" cy="330" r="18"></circle>
+        <circle cx="462" cy="433" r="18"></circle>
+      </svg>
+      <span class="board-label" style="left:84.5%; top:10.3%;">连接键鼠</span>
+      <span class="board-label" style="left:13.9%; top:79.6%;">连接手机</span>
+      <span class="board-label" style="left:25.1%; top:91.9%;">串口插口</span>
+      <span class="board-label" style="left:20.5%; top:9.6%;">RST</span>
+      <span class="board-label" style="left:13.2%; top:21.3%;">BOOT</span>
+    </div>
+    <figcaption style="margin-top:6px; font-size:12px; color:var(--vp-c-text-3);">不带壳</figcaption>
+  </figure>
+  <figure style="margin:0; text-align:center;">
+    <div class="board-shot">
+      <img loading="lazy" src="/shell-board.png" alt="带壳整机：连接键鼠、连接手机、串口插口、RST / BOOT 按键">
+      <svg class="board-leaders" viewBox="0 0 1549 1500" aria-hidden="true">
+        <g class="board-leaders-halo">
+          <line x1="954" y1="121" x2="1225" y2="344"></line>
+          <line x1="1090" y1="232" x2="1280" y2="150"></line>
+          <line x1="145" y1="903" x2="220" y2="1260"></line>
+          <line x1="499" y1="1257" x2="400" y2="1410"></line>
+          <line x1="220" y1="100" x2="623" y2="347"></line>
+          <line x1="170" y1="250" x2="530" y2="432"></line>
+        </g>
+        <g class="board-leaders-lines">
+          <line x1="954" y1="121" x2="1225" y2="344"></line>
+          <line x1="1090" y1="232" x2="1280" y2="150"></line>
+          <line x1="145" y1="903" x2="220" y2="1260"></line>
+          <line x1="499" y1="1257" x2="400" y2="1410"></line>
+          <line x1="220" y1="100" x2="623" y2="347"></line>
+          <line x1="170" y1="250" x2="530" y2="432"></line>
+        </g>
+        <circle cx="954" cy="121" r="18"></circle>
+        <circle cx="1225" cy="344" r="18"></circle>
+        <circle cx="145" cy="903" r="18"></circle>
+        <circle cx="499" cy="1257" r="18"></circle>
+        <circle cx="623" cy="347" r="18"></circle>
+        <circle cx="530" cy="432" r="18"></circle>
+      </svg>
+      <span class="board-label" style="left:82.6%; top:10%;">连接键鼠</span>
+      <span class="board-label" style="left:14.2%; top:84%;">连接手机</span>
+      <span class="board-label" style="left:25.8%; top:94%;">串口插口</span>
+      <span class="board-label" style="left:14.2%; top:6.7%;">RST</span>
+      <span class="board-label" style="left:11%; top:16.7%;">BOOT</span>
+    </div>
+    <figcaption style="margin-top:6px; font-size:12px; color:var(--vp-c-text-3);">带壳</figcaption>
+  </figure>
+</div>
 
-> 部分主机可能把设备显示为 **DualSense 手柄**，属正常现象；**USB 网卡（ECM）** 会自动识别。
+<ul class="board-notes">
+  <li><strong>连接键鼠</strong>：键盘、鼠标、手柄</li>
+  <li><strong>连接手机</strong>：手机 / 平板（配置面板、刷机）</li>
+  <li><strong>串口插口</strong>：电脑（串口控制）</li>
+  <li><strong>RST</strong>：重启</li>
+  <li><strong>BOOT</strong>：刷机</li>
+</ul>
+
+**连线方式**
+
+1. 键鼠 / 手柄 → USB-A 口
+2. 手机 / 平板 → 「手机插口」
+3. 电脑串口 → 「串口插口」
 
 ## 第二步：进入配置面板
 
