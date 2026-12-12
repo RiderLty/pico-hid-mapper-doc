@@ -161,7 +161,7 @@ end
 
 | 编号 | 格式 | 谁用它 |
 |------|------|--------|
-| **统一 16 位 CODE** | 键盘 `0x000`–`0x0FF`、鼠标 `0x100+按钮`、手柄 `0x200\|按钮` | 配置与映射、动作状态：`get_code_map`、`get_code_action_state`、`is_code_down`，以及 `get_key_map_by_index()` 返回的 `code` |
+| **统一 16 位 CODE** | 键盘 `0x000`–`0x0FF`、鼠标 `0x100+按钮`、手柄 `0x200\|按钮` | 配置与映射、动作状态：`get_code_map`、`get_code_action_state`、`cancel_action`、`is_code_down`，以及 `get_key_map_by_index()` 返回的 `code` |
 | **各设备原始编号** | 键盘 `0x00`–`0xFE`、鼠标 `0x00`–`0x07`、手柄 `0x01`–`0x1B` | 实时输入：`on_key` / `on_mouse_btn` / `on_gamepad_btn`、`enable_listen_*`、`is_key_down` / `is_mouse_btn_down` / `is_gamepad_btn_down`、`input_*` |
 | **宿主协议编号** | HID 键码 / 鼠标按钮位 | 打到手机/电脑：`dkb_key`、`dmo_btn` |
 
@@ -174,7 +174,7 @@ end
 | 按住查询 | `is_key_down(code)` | `is_mouse_btn_down(btn)` | `is_gamepad_btn_down(btn)` |
 | 注入引擎 | `input_keyboard(code, down)` | `input_mouse_button(btn, down)` | `input_gamepad_button(code, down)` |
 | 查映射 | `get_code_map(code)` | 同左 | 同左 |
-| 动作状态 | `get_code_action_state(code)` | 同左 | 同左 |
+| 动作状态 | `get_code_action_state(code)` / `get_active_action_codes()` / `count_actions()` / `cancel_action(code)` / `cancel_actions()` | 同左 | 同左 |
 
 ### 怎么选
 
@@ -182,7 +182,7 @@ end
 - **手里已经有统一码**（从 `get_key_map_by_index()` 遍历来的、配置里的疾跑键/切换键）→ 用 `is_code_down(code)`。
 - **已经知道是哪个设备** → 用分设备接口，编号更直白：`is_gamepad_btn_down(0x01)` 比 `is_code_down(0x201)` 好读。
 
-> **命名约定**：接受统一 CODE 的接口带 `*_code*`（`get_code_map` / `get_code_action_state` / `is_code_down`）；带 `key` / `mouse` / `gamepad` 的只收**该设备自己的原始编号**。
+> **命名约定**：接受统一 CODE 的接口带 `*_code*`（`get_code_map` / `get_code_action_state` / `is_code_down`）；`cancel_action(code)` 按动作类型命名，参数同样是统一码；带 `key` / `mouse` / `gamepad` 的只收**该设备自己的原始编号**。
 > `get_key_map()` / `get_action_state()` 是改名前的兼容别名，与新名等价；新脚本请用新名。
 
 ### 常见错误
@@ -277,7 +277,7 @@ local enabled = define_param("压枪/启用", { type = "bool", default = true })
 | 字段 | 适用类型 | 说明 |
 |------|----------|------|
 | `type` | 全部 | `bool` / `int` / `number` / `text` / `hex` / `key` / `enum` / `point` |
-| `default` | 全部 | 用户没设置时的值。`enum` 用 1 基 index；`point` 用点数组；`hex` 用十六进制字符串（见下） |
+| `default` | 全部 | 用户没设置时的值。`enum` 用 1 基 index；`point` 用点数组；`hex` 用十六进制字符串（见下）；`key` 可省略（或写 `0`）= 未设置，返回 `nil` |
 | `desc` | 全部 | 可选，面板里的说明文字（≤96 字节） |
 | `min` / `max` / `step` | `int` / `number`；`point` 的 min/max 是点数 | `int`/`number` 有 min/max 时面板显示滑条；`point` 见下 |
 | `unit` | `int` / `number` | 可选，显示在数值后面（如 `x`、`ms`） |
@@ -309,7 +309,21 @@ function on_mouse_btn(btn, down)
 end
 ```
 
-轮询可以直接 `is_code_down(fire)`；事件回调（`on_key` / `on_mouse_btn` /
+**可选键位（未设置 = nil）**：`default` 可以省略（或写 `0`），表示默认不启用：
+
+```lua
+local fire = define_param("压枪/开火键", { type = "key", key_kind = "mouse" })
+if fire then
+    enable_listen_mouse_btn(fire & 0xFF)
+end
+```
+
+- 用户没选键时 `define_param` 返回 `nil`，面板显示「未设置」；
+- 用户在选键面板选一个键后启用；选「不设置」可清回 `nil`；
+- 脚本必须判空（`is_code_down(nil)` 会报错）；
+- 只有默认值为 0（未设置）的 key 参数在面板里提供「不设置」；有具体默认键的参数视为必填。
+
+设置后轮询可以直接 `is_code_down(fire)`；事件回调（`on_key` / `on_mouse_btn` /
 `on_gamepad_btn`）收到的是**各设备原始编号**，要按 `key_kind` 选对应回调并把 code
 取低 8 位。
 
@@ -465,9 +479,45 @@ TOGGLE 松开按键后触点照样保持，两者并不等价。
 
 | 函数 | 参数 | 说明 |
 |------|------|------|
-| `get_code_action_state(code)` | `code`: 统一 16 位 CODE | `state, type, touch_ids, step, total, timer_us` / 该键当前**没有**进行中的动作返回 **nil**。旧名 `get_action_state()` 作为兼容别名保留。 |
+| `get_code_action_state(code)` | `code`: 统一 16 位 CODE | `state, type, touch_ids, step, total, timer_us, flags, vmouse_owned` / 该键当前**没有**进行中的动作返回 **nil**。旧名 `get_action_state()` 作为兼容别名保留。 |
+| `get_active_action_codes([type])` | `type`: 可选 `ACTION_*` 编号 | 当前运行中的动作码表 `{code, ...}`，可直接喂给 `cancel_action` / `get_code_action_state`；无匹配返回空表。**每次调用会建 table**，tick 里只问数量请用 `count_actions()`。 |
+| `count_actions([type])` | `type`: 可选 `ACTION_*` 编号 | 当前运行中的动作数量；不分配 table，适合 tick 轮询。 |
+| `cancel_action(code)` | `code`: 统一 16 位 CODE | `canceled, type`：立即中止该键正在执行的动作。只释放它持有的触点和临时光标，**不补**第二次点击/短按点击、不触发关映射、不等延迟释放；没有动作时返回 `false, nil`。 |
+| `cancel_actions([type])` | `type`: 可选 `ACTION_*` 编号 | 按类型/全量中止，返回取消数量。不传 `type` = 取消所有映射动作（含按住的 PRESS/TOGGLE），属于紧急放弃。 |
 
 `code` 编法与 `get_code_map()` 一致：`0x000-0x0FF` = 键盘键码，`0x100+按钮` = 鼠标键（右键 = `0x101`），`0x200+按钮` = 手柄键。
+
+`type` 编号与配置里的动作类型一致：
+
+| type | 动作 |
+|------|------|
+| `0` | PRESS |
+| `1` | MULT_PRESS |
+| `2` | SMART_TOGGLE（光标智能切换） |
+| `3` | WHEEL（快捷轮盘） |
+| `4` | CLICK |
+| `5` | AUTO_FIRE |
+| `6` | DRAG |
+| `7` | TOGGLE |
+| `8` | SHORT_LONG |
+
+`cancel_action()` / `cancel_actions()` **不模拟按键抬起，也不清除物理按键状态**；被取消的动作直接结束，下一次触发需要重新按下。它们也不会自动重置视角——需要时在脚本里调用 `reset_view()`。
+
+```lua
+-- 智能切换长按进入临时光标后，按 ESC 直接放弃并回到视角
+if code == 0x29 and down then             -- ESC
+    local canceled, typ = cancel_action(0x09)  -- F
+    if canceled then
+        reset_view()                       -- 需要立即回视角时自行调用
+        return true                        -- 吞掉 ESC
+    end
+end
+
+-- 按类型批量操作：放弃所有智能切换
+if count_actions(2) > 0 then
+    cancel_actions(2)
+end
+```
 
 | 字段 | 含义 |
 |------|------|
@@ -476,6 +526,8 @@ TOGGLE 松开按键后触点照样保持，两者并不等价。
 | `touch_ids` | 位图，bit N = 本动作正持有触点 N；**非 0 即"触点按着"** |
 | `step` / `total` | 分段动作（MULT_PRESS / DRAG / AUTO_FIRE / SHORT_LONG）的进度 |
 | `timer_us` | 剩余计时（微秒），无计时为 0 |
+| `flags` | 动作按下时的 flags 快照（按类型解释，例如智能切换的触发方式/执行内容） |
+| `vmouse_owned` | `1` = 本动作正持有临时光标；多个动作可同时持有（引用计数） |
 
 > 该查询与映射引擎同核（core1），在 `on_key` / `on_mouse_btn` / `tick` 里直接调用即可，无需加锁。
 > 想做"按住期间持续动作"就用 `tick` 轮询它；只关心边沿则在自己的 `on_*` 里查一次。
