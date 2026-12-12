@@ -5,8 +5,9 @@
   "description": "pico-hid-mapper 使用文档",
   "scripts": {
     "dev": "vitepress dev",
-    "build": "vitepress build && node scripts/cdn-postbuild.mjs",
-    "build:no-cdn": "vitepress build",
+    "changelog": "node scripts/changelog-to-doc.mjs",
+    "build": "node scripts/changelog-to-doc.mjs && vitepress build && node scripts/cdn-postbuild.mjs",
+    "build:no-cdn": "node scripts/changelog-to-doc.mjs && vitepress build",
     "deploy:cdn": "bash scripts/deploy-cdn.sh",
     "preview": "vitepress preview"
   },

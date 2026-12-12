@@ -15,6 +15,7 @@ const API_MD_DOWNLOADS = [
   'lua-api.md',
   'serial-api.md',
   'hid-code.md',
+  'changelog.md',
 ]
 
 const ROOT = resolve(__dirname, '..')
@@ -78,6 +79,7 @@ export default defineConfig({
     nav: [
       { text: '快速开始', link: '/quick-start' },
       { text: '文档', link: '/api/' },
+      { text: '更新日志', link: '/api/changelog' },
       // public/ 下的独立控制页（非 VitePress 页面），整页跳转由主题层处理
       { text: 'WebHID 工具', link: '/webhid/index.html' },
     ],
@@ -98,6 +100,7 @@ export default defineConfig({
             { text: 'Lua 脚本 API', link: '/api/lua-api' },
             { text: '串口协议（MAKCU）', link: '/api/serial-api' },
             { text: 'HID 键码参考', link: '/api/hid-code' },
+            { text: '更新日志', link: '/api/changelog' },
           ],
         },
       ],
