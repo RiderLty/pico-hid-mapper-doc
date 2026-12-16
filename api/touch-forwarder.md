@@ -9,7 +9,7 @@
 adb 连接 PC 后，在 PC 的终端执行：
 
 ```sh
-curl.exe -fL --retry 3 -o touch_forwarder_arm64 "https://1833788059.cdn.123clouddisk.com/1833788059/direct/projects/touch_forwarder/touch_forwarder_arm64"
+curl.exe -fL --retry 3 -o touch_forwarder_arm64 "https://1833788059.cdn.123clouddisk.com/1833788059/%E8%87%AA%E7%94%A8%E7%A9%BA%E9%97%B4/direct/projects/touch_forwarder/touch_forwarder_arm64_20261216#"
 adb push touch_forwarder_arm64 /data/local/tmp/touch_forwarder_arm64
 adb shell chmod 755 /data/local/tmp/touch_forwarder_arm64
 ```
