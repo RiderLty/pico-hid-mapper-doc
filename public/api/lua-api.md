@@ -423,6 +423,7 @@ local data = define_param("协议/数据帧", {
 | `is_gamepad_btn_down(btn)` | `bool` | 某手柄按键 (0x01–0x1B) 当前是否按下，编号与 `on_gamepad_btn` / `input_gamepad_button` 一致。 |
 | `is_code_down(code)` | `bool` | 按**统一 16 位 CODE** 查按下状态，跨设备通用（见下）。 |
 | `get_now_ms()` | `int32` | 开机至今毫秒 (约 24.8 天回绕)。 |
+| `get_now_us()` | `int32` | 开机至今微秒 (约 71.6 分钟回绕)。 |
 | `get_rand_num(mini, max)` | `int32` | `[mini, max]` 闭区间随机整数。 |
 
 > **统一 16 位 CODE**：`0x000`–`0x0FF` = 键盘键码，`0x100+按钮` = 鼠标（右键 = `0x101`），`0x200|按钮` = 手柄（A = `0x201`）。
