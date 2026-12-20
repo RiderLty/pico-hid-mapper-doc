@@ -589,12 +589,12 @@ input_mouse_move(100, 0)      -- 向右移动 100 像素
 
 ## 视觉链路（on_vision / vision_send）
 
-vPointer App 的视觉识别结果经 55 AA 帧（CMD 0x56）发到板子，完整消息到达后调用 Lua 的 `on_vision(kind, data)`；Lua 用 `vision_send(cmd, data)` 回传控制指令，板子用 55 AB 帧发给 App（App 目前只记日志）。USB 直连与 TCP 6536 使用**同一套帧格式**；需要 vPointer 光标服务正在运行且链路在线。帧级细节与分片规则见[视觉链路](/api/vision-link)。
+vPointer App 的视觉识别结果经 55 AA 帧（CMD 0x56）发到板子，完整消息到达后调用 Lua 的 `on_vision(kind, data)`；Lua 用 `vision_send(cmd, data)` 回传控制指令，板子用 55 AB 帧发给 App。App 把收到的指令写入日志；保留指令 `cmd=0x02` 暂停识别、`cmd=0x03` 恢复识别，其余只记日志。USB 直连与 TCP 6536 使用**同一套帧格式**；需要 vPointer 光标服务正在运行且链路在线。帧级细节与分片规则见[视觉链路](/api/vision-link)。
 
 | API | 参数 | 返回 | 说明 |
 |------|------|------|------|
 | `on_vision(kind, data)` | `kind`: int（0=YOLO，1=OCR 预留，2=模板 预留，3=控制）；`data`: 二进制字符串（完整 body） | 忽略 | 广播入口（无需 enable_listen），每收到一条完整视觉消息调用一次，无拦截语义。 |
-| `vision_send(cmd, data)` | `cmd`: 0..255；`data`: 二进制字符串，≤256 字节（可省略） | bool | 向 App 发一条控制指令。未连接到支持视觉的 App 或队列满返回 false；非阻塞。 |
+| `vision_send(cmd, data)` | `cmd`: 0..255；`data`: 二进制字符串，≤256 字节（可省略） | bool | 向 App 发一条控制指令。未连接到支持视觉的 App 或队列满返回 false；非阻塞。保留 `cmd`：`0x02` 暂停识别、`0x03` 恢复识别。 |
 
 **`kind == 0`（YOLO）body 格式（严格按字节解析，不要当文本）**：
 
@@ -611,6 +611,7 @@ vPointer App 的视觉识别结果经 55 AA 帧（CMD 0x56）发到板子，完�
 > `on_vision` 按推理帧率触发（常见 60–120 帧/秒）：不要每帧 print、不要用 `tick()` 轮询；需要限频/日志时用 `get_now_us()` 节流，回调内必须尽快返回。
 > 板端只保留最新未读消息（Lua 处理慢时旧消息被丢弃，不堆积延迟）；`vision_send` 队列 2 条，未连接/不支持视觉或队列满时返回 false。
 > `kind == 3`（控制）只出现在板 → App 方向：`body = [cmd u8][data...]`，`data` ≤256 字节。
+> 控制指令：`0x01` 示例/通用（App 只记日志）；`0x02` 暂停识别（App 丢帧、不推理、不回传 YOLO 结果、清空悬浮框）；`0x03` 恢复识别。`vision_send(0x02)` / `vision_send(0x03)` 即可，`data` 可省略；仅在 vPointer 视觉采集服务运行时生效，重复指令幂等。
 
 ---
 

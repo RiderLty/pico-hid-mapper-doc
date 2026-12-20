@@ -2,7 +2,7 @@
 
 > 📥 **下载此API文档**：<a href="/api/vision-link.md" download>vision-link.md</a>
 
-vPointer App 完成 YOLO 等视觉识别后，通过**已有 55 AA 帧**把结果发给板子；板子把完整消息交给 Lua 的 `on_vision(kind, data)`。Lua 需要回传控制指令时调用 `vision_send(cmd, data)`，板子用新帧头 **55 AB** 发给 App；App 目前只把收到的控制指令写进视觉日志，不做其它处理。
+vPointer App 完成 YOLO 等视觉识别后，通过**已有 55 AA 帧**把结果发给板子；板子把完整消息交给 Lua 的 `on_vision(kind, data)`。Lua 需要回传控制指令时调用 `vision_send(cmd, data)`，板子用新帧头 **55 AB** 发给 App。App 收到后写入视觉日志；其中保留指令 `0x02` / `0x03` 会**暂停 / 恢复识别**，其余 `cmd` 只记日志。
 
 - 传输通道：**USB 直连（WinUSB vendor bulk）与 TCP 6536 使用完全同一套帧**，板子与 App 按当前链路（USB 优先，否则 TCP）互发。
 - 前提：vPointer 的**光标服务正在运行**（链路、HOST_INFO 心跳与视觉发送都挂在该服务上），并且板端固件支持视觉链路。
@@ -87,18 +87,31 @@ LEN = len(VCHUNK)，整帧总长 = 3 + len(VCHUNK) ≤ 64B
 - body = `[cmd u8][data...]`：`cmd` 取 `0..255`，`data` 最多 **256 字节**。
 - 仅当 App 在 HOST_INFO 状态帧里置位 `flags bit2 (VISION_CAP)` 且链路在线时板子才发送；旧 App / 旧固件互相忽略。
 - USB 通道上 55 AB 帧与 11 字节光标包共用 vendor IN 流，按帧头区分；发送控制帧时板子会暂停光标写入，避免字节交错。
-- App 收到后只写入视觉日志（`收到视觉控制指令：cmd=0x.. data=NB [hex]`），不执行任何动作。
+- App 收到后写入视觉日志（`收到视觉控制指令：cmd=0x.. data=NB [hex] → 动作`）。
+
+### 控制指令
+
+| cmd | data | 含义 |
+|-----|------|------|
+| `0x01` | 自定义 | 示例/通用指令，App 只记日志 |
+| `0x02` | 空 | **暂停识别**：采集继续但丢弃帧、不推理、不回传 YOLO 结果，清空悬浮框 |
+| `0x03` | 空 | **恢复识别**：恢复正常推理与结果回传 |
+
+- 暂停/恢复只在 vPointer 的视觉采集服务运行时生效；服务未运行时指令只记日志。
+- 暂停期间不向板子发送 YOLO 帧（`on_vision` 不再收到 kind=0 消息）；恢复后自动继续。重复的暂停/恢复指令幂等。
+- Lua 用法：`vision_send(0x02)` 暂停，`vision_send(0x03)` 恢复（`data` 可省略）。
 
 ## Lua API
 
 | API | 参数 | 返回 | 说明 |
 |-----|------|------|------|
 | `on_vision(kind, data)` | `kind`: 整数（0=YOLO，1=OCR 预留，2=模板 预留，3=控制）；`data`: 二进制字符串（完整 body） | 忽略 | 收到一条完整视觉消息时调用。广播入口，**无需 enable_listen**，无拦截语义。 |
-| `vision_send(cmd, data)` | `cmd`: 0..255；`data`: 二进制字符串，≤256 字节（可省略） | bool | 发一条控制指令给 App。入队成功返回 true；未连接到支持视觉的 App 或队列满返回 false。非阻塞。 |
+| `vision_send(cmd, data)` | `cmd`: 0..255；`data`: 二进制字符串，≤256 字节（可省略） | bool | 发一条控制指令给 App。入队成功返回 true；未连接到支持视觉的 App 或队列满返回 false。非阻塞。保留 `cmd`：`0x02` 暂停识别、`0x03` 恢复识别。 |
 
 - `on_vision` 按推理帧率触发（常见 60–120 帧/秒）：**不要每帧 print、不要用 `tick()` 轮询**；需要日志或限频发送控制指令时用 `get_now_us()` 节流。回调必须尽快返回。
 - 板端只保留最新未读消息（Lua 处理慢时旧消息被丢弃，不堆积延迟）。
 - `vision_send` 只有 2 条排队槽位；`data` 连同 `cmd` 最多 257 字节，超过单帧 59 字节 body 的部分由板端自动分片成多个 55 AB 帧。
+- 常用控制：`vision_send(0x02)` 让 App 暂停识别，`vision_send(0x03)` 恢复识别（只在 vPointer 视觉采集服务运行时生效，幂等）。
 - `data` 是二进制字符串，用 `string.byte` / `string.unpack` 按字节读取，不要当文本处理。
 
 ## 排查
