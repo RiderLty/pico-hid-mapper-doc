@@ -7,6 +7,7 @@ pico-hid-mapper 提供三层可编程接口，支持键盘、鼠标、**手柄**
 | **55 AA 控制帧** | 串口（MAKCU 私有扩展帧） | 发送控制帧控制设备（含手柄报文 CMD 0xF9） |
 | **WebSocket API** | ws://[ip]/ws | 自定义事件 + 实时日志双向通信 |
 | **Lua 脚本 API** | 固件内 Lua 5.4.6 | 自定义按键行为、编写宏、拦截映射事件、处理手柄输入 |
+| **视觉链路** | vPointer USB 直连 / TCP 6536 | YOLO 等视觉结果发到 `on_vision`，Lua `vision_send` 回传控制指令 |
 | **串口协议（MAKCU）** | UART 串口（GPIO2/3，115200 开口，可切速） | MAKCU 文本 + V2 + 私有扩展帧：键鼠注入/连点/平滑移动/遥测 |
 | **KMBox Net** | USB 网卡 UDP（默认端口 16896，与串口协议三选一） | KMBox Net 协议：键鼠注入/平滑移动/物理键鼠屏蔽与监视，见 [串口协议](/api/serial-api) |
 
@@ -18,6 +19,7 @@ pico-hid-mapper 提供三层可编程接口，支持键盘、鼠标、**手柄**
 - **[55 AA 控制帧](/api/hid-api)** — 串口私有扩展帧的完整命令参考
 - **[WebSocket API](/api/ws-api)** — 双向通信，自定义事件 + 实时日志
 - **[Lua 脚本 API](/api/lua-api)** — 板载 Lua 开发手册
+- **[视觉链路](/api/vision-link)** — vPointer 视觉结果 / 控制指令的帧格式与 `on_vision` / `vision_send`
 - **[串口协议（MAKCU）](/api/serial-api)** — 串口上位机控制与握手、切速说明
 - **[HID 键码参考](/api/hid-code)** — 完整 HID 键盘/鼠标键码速查表
 
