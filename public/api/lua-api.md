@@ -46,7 +46,7 @@ vPointer 视觉链路路径（触发 `on_vision(kind, data)`，详见 [视觉链
 
 ```
 vPointer App YOLO/OCR/模板结果 → 55 AA 帧 CMD 0x56（USB 直连 / TCP 6536 同一套）→ 板端重组 → on_vision(kind, data)
-Lua vision_send(cmd, data) → 55 AB 帧 → vPointer App（只写日志）
+Lua vision_send(cmd, data) → 55 AB 帧 → vPointer App（记日志；0x02/0x03 暂停/恢复识别）
 ```
 
 脚本主动输出（两条**互不相干**的通路，别混淆）：

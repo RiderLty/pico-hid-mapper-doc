@@ -116,6 +116,6 @@ LEN = len(VCHUNK)，整帧总长 = 3 + len(VCHUNK) ≤ 64B
 
 ## 排查
 
-- **`on_vision` 完全不触发**：确认 vPointer 的「光标」页里**光标服务在运行**（USB 直连或 TCP 6536 任一已连接），视觉页已开始采集且识别到目标。
+- **`on_vision` 完全不触发**：确认 vPointer 的「光标」页里**光标服务在运行**（USB 直连或 TCP 6536 任一已连接），视觉页已开始采集且模型加载完成，并且未处于「识别已暂停」状态（暂停时不再回传 YOLO 帧）。
 - **`vision_send` 返回 false**：App 未连接、App 版本过旧不支持视觉（未置位 VISION_CAP），或 2 条队列已满。
 - TCP 与 WinUSB 协议一致；切换通道不需要改脚本。
