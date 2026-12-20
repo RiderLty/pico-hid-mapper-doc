@@ -242,7 +242,7 @@ end
 | `on_custom_event(str)` | `str`: 字符串, 最大 **128 字节** (WS) / **60 字节** (HID) | `true`=拦截 | 外部通过 WebSocket (CMD 0x01) 或 HID CMD 0xFA 发送文本时触发。**无需 enable_listen**。 |
 | `on_boot_button(pressed)` | `pressed`: bool (true=按下, false=松开) | 忽略 | 板载 BOOTSEL 按键状态变化时触发 (固件消抖确认, 约 20–30ms 延迟)。**无需 enable_listen**, 无拦截语义, 仅定义了此函数的脚本才会收到事件。 |
 | `on_touchpad(meta, dims, x0, y0, ..., x9, y9)` | 见 [触摸板](#触摸板-on-touchpad) | 忽略 | 手柄触摸板快照：触点数据**变化时整帧上报**（固件逐字节去重，静止不调用）；拔出补发一帧全零。**无需 enable_listen**, 无拦截语义。 |
-| `on_vision(kind, data)` | `kind`: int（0=YOLO，1=OCR 预留，2=模板 预留，3=控制）；`data`: 二进制字符串（完整 body） | 忽略 | vPointer App 发来一条完整视觉消息时触发。**无需 enable_listen**, 无拦截语义。格式见[视觉链路](/api/vision-link)。 |
+| `on_vision(kind, data)` | `kind`: int（0=YOLO，1=OCR，2=模板 预留，3=控制）；`data`: 二进制字符串（完整 body） | 忽略 | vPointer App 发来一条完整视觉消息时触发。**无需 enable_listen**, 无拦截语义。格式见[视觉链路](/api/vision-link)。 |
 | `tick(dt_us)` | `dt_us`: 距上次 tick 的微秒差 | 忽略 | 主循环限频调用, 约 10kHz (0.1ms 一次)。 |
 
 **拦截语义 (重要)**：
@@ -611,7 +611,20 @@ vPointer App 的视觉识别结果经 55 AA 帧（CMD 0x56）发到板子，完�
 > `on_vision` 按推理帧率触发（常见 60–120 帧/秒）：不要每帧 print、不要用 `tick()` 轮询；需要限频/日志时用 `get_now_us()` 节流，回调内必须尽快返回。
 > 板端只保留最新未读消息（Lua 处理慢时旧消息被丢弃，不堆积延迟）；`vision_send` 队列 2 条，未连接/不支持视觉或队列满时返回 false。
 > `kind == 3`（控制）只出现在板 → App 方向：`body = [cmd u8][data...]`，`data` ≤256 字节。
-> 控制指令：`0x01` 示例/通用（App 只记日志）；`0x02` 暂停识别（App 丢帧、不推理、不回传 YOLO 结果、清空悬浮框）；`0x03` 恢复识别。`vision_send(0x02)` / `vision_send(0x03)` 即可，`data` 可省略；仅在 vPointer 视觉采集服务运行时生效，重复指令幂等。
+
+**`kind == 1`（OCR）body 格式**（App 内置 PP-OCRv4，结果按阅读顺序）：
+
+- 头部 3 字节：`[req_id u8][flags u8=0][count u8]`；`req_id=0` 表示定时结果，非 0 回显 `0x04` 请求号；`count=0` 表示没有文字（按需请求也会回包）。
+- 每条：`score u8`（0..100）| 6B 打包的 `x1,y1,x2,y2`（与 YOLO 相同，各 12-bit 整屏归一化）| `text_len u8`（1..255）| UTF-8 文字字节。
+- 完整 body ≤1024 字节；超长文字/条数按 UTF-8 字符边界截断，`count` 与实际记录一致。`on_vision(1, data)` 收到的 `data` 就是这个 body。
+
+**控制指令（Lua → App，`vision_send(cmd, data)`）**：
+
+- `0x01` 示例/通用（App 只记日志）。
+- `0x02` 暂停识别（App 丢帧、不推理、不回传结果、清空悬浮框）；`0x03` 恢复识别；`data` 可省略。暂停期间忽略 `0x04`。
+- `0x04` OCR 按需识别一次：`data = [req_id u8] + 可选 TLV`；TLV = `[tag u8][len u8][value...]`，tag `0x01` = 8B ROI（`x1,y1,x2,y2` 各 u16 LE，整屏 0..65535 归一化），tag `0x02` = 本次白名单 UTF-8（空串=本次不过滤）；未知 tag 忽略（预留扩展）。结果以 `kind=1` 回包并带回 `req_id`。只保留最新一条待处理请求。
+- `0x05` 修改 OCR 配置：`data` 为 TLV；tag `0x02` = 全局白名单 UTF-8（空串/len=0=清空，不过滤），持久化并同步面板。未知 tag 忽略。
+- 仅在 vPointer 视觉采集服务运行时生效（0x05 即使未采集也持久化）；重复指令幂等。示例：`vision_send(0x04, string.char(7))`；`vision_send(0x05, string.char(0x02, 10) .. "0123456789")`。
 
 ---
 
@@ -1008,7 +1021,7 @@ touch_up(id)
 - **没有阻塞 sleep**: 回调必须立刻返回。如果需要使用sleep，用**协程** (见下文)。
 - **单次进入 VM 有 10ms 墙钟预算**: 固件每 2 万条指令轮询一次执行耗时，单次回调（含该次回调内恢复运行的所有协程分片）累计超过 10ms 即抛错中断，日志报 `script exceeded 10000us step budget (infinite loop?)`。正常回调只有几十~几百条指令（微秒级）；协程每片都极短，长期运行不受影响。真正的死循环（如 `while true do end`）会在预算内被拦下。**多模块下同一次事件的聚合调用算"一次进入 VM"**：该事件里所有模块的 handler **共享**这 10ms——排在后面的模块可能被前面的重 handler 挤掉预算，别让任何单个回调做重活。
 - **`on_touchpad` 自带固件级节流**: 与上次分发的快照逐字节相同就不调用（手指静止零开销），但滑动时约等于手柄报文率（可达数百 Hz）——回调内只做差分/比较这类轻量计算，输出动作交给 `input_*` 或状态位，别在里面 print 每一帧。
-- **`on_vision` 按推理帧率触发**（常见 60–120 Hz）：每帧都要进入 VM，回调内避免建表/大分配/print；按需用 `get_now_us()` 限频，且不要用 `tick()` 轮询视觉结果（`tick` 约 10kHz，开销更高）。
+- **`on_vision` 按推理帧率触发**（YOLO 常见 60–120 Hz；OCR 默认 500ms 一次或板子 0x04 按需）：每帧都要进入 VM，回调内避免建表/大分配/print；按需用 `get_now_us()` 限频，且不要用 `tick()` 轮询视觉结果（`tick` 约 10kHz，开销更高）。
 - **脚本大小 ≤ 64KB**。
 
 ---
