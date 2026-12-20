@@ -2,9 +2,9 @@
 
 > 📥 **下载此API文档**：<a href="/api/hid-api.md" download>hid-api.md</a>
 
-通过串口（MAKCU 私有扩展帧）发送 `55 AA` 控制帧，可直接驱动触屏、鼠标、键盘、手柄与 Lua 自定义事件。帧格式与设备内部 HID 控制帧一致，与 MAKCU 文本/V2 命令走同一套设备控制路径。
+`55 AA` 控制帧可直接驱动触屏、鼠标、键盘、手柄与 Lua 自定义事件。目前接受它的通道：触屏转发（TCP 6532，见 [触屏转发](/api/touch-forwarder)）与 PIO 口 Device 模式。
 
-> 串口连接方式与握手、切速见 [串口协议（MAKCU）](/api/serial-api)。
+> 串口已不再接受 `55 AA` 帧（网页串口工具的对应功能暂不可用）；PC 上位机请使用 PHBox Link（串口 PHLink 模式，见 [串口协议](/api/serial-api)）。
 
 ---
 

@@ -2,210 +2,119 @@
 
 > 📥 **下载此API文档**：<a href="/api/vision-link.md" download>vision-link.md</a>
 
-vPointer App 完成 YOLO 等视觉识别后，通过**已有 55 AA 帧**把结果发给板子；板子把完整消息交给 Lua 的 `on_vision(kind, data)`。Lua 需要回传控制指令时调用 `vision_send(cmd, data)`，板子用新帧头 **55 AB** 发给 App。App 收到后写入视觉日志；其中保留指令 `0x02` / `0x03` 会**暂停 / 恢复识别**，其余 `cmd` 只记日志。
+vPointer App 完成 YOLO / OCR / 模板匹配识别后，把结果发给板子；板子把完整结果交给 Lua 的 `on_vision(kind, data, src)`。Lua 需要控制识别（暂停、按需识别一次等）时调用 `vision_send(type, data[, dst])`。
 
-- 传输通道：**USB 直连（WinUSB vendor bulk）与 TCP 6536 使用完全同一套帧**，板子与 App 按当前链路（USB 优先，否则 TCP）互发。
-- 前提：vPointer 的板子链路常开（APP 级 `BoardLinkService`，不需要启动光标服务），并且板端固件支持视觉链路。
-- 整帧上限 **64 字节**（单个 USB bulk 包）；一条完整的视觉消息 body 上限 **1024 字节**，超出单帧时自动分片、在板端重组。
+- 传输：App 与板子之间走统一链路协议 **PHLink**——USB 直连（「参数配置 → USB 直连」打开时优先）或 USB 网卡上的 UDP 6540，两条通道格式完全相同，App 自动选择。
+- 前提：板端固件与 vPointer 都是支持 PHLink 的版本（旧版 vPointer 无法与新固件通信，需同时升级）。
+- 所有多字节字段都是**小端**；`data` 是**二进制字符串**，必须用 `string.unpack` 按字节解析，不能当文本。
 
-## App → 板子（视觉结果）
+## on_vision(kind, data, src)
 
-沿用 55 AA 状态帧，命令字节 **`0x56`**：
+| 参数 | 说明 |
+|---|---|
+| `kind` | `0` = 检测（YOLO），`1` = OCR，`2` = 模板匹配 |
+| `data` | 完整结果（8 字节结果头 + 条目），最大约 1KB |
+| `src` | 发来结果的连接编号（同时连了多台设备时可区分来源；一般忽略） |
 
-```
-55 AA | LEN | 0x56 | VCHUNK...
-LEN = 1 + len(VCHUNK)，整帧总长 = 4 + len(VCHUNK) ≤ 64B
-```
+广播入口，无需 `enable_listen`，无拦截语义。板端只保留最新未读结果（Lua 处理慢时旧结果被丢弃，不堆积延迟）。
 
-**VCHUNK 布局**：
-
-| 偏移 | 字段 | 类型 | 说明 |
-|------|------|------|------|
-| 0 | flags | u8 | bit0 = FIRST（首片）｜bit1 = LAST（末片）｜bits2–4 = KIND｜bits5–7 = VER（必须为 0） |
-| 1 | msg_seq | u8 | 同一条消息的各分片相同；序号/类型不匹配的分片被丢弃 |
-| 2–3 | total_len | u16 LE | 仅 `FIRST && !LAST`（多片首片）时存在：完整 body 长度 |
-| 之后 | chunk | bytes | 本片 body 数据 |
-
-- 单帧完整消息（FIRST=1 且 LAST=1）：body ≤ **58 字节**。
-- 分片：首片最多 56 字节 body（2B VCHUNK 头 + 2B total_len + 56 = 60 → 帧 64）；续片/尾片最多 58 字节。
-- `KIND`：`0` = YOLO/检测、`1` = OCR 文本、`2` = 模板匹配、`3` = 控制指令（板 → App）。
-
-### KIND 0：YOLO 检测结果 body
-
-```
-[count u8]
-循环 count 次，每条 8 字节：
-  +0  class_id  u8
-  +1  score     u8    0..100（百分比）
-  +2  b0
-  +3  b1
-  +4  b2
-  +5  b3
-  +6  b4
-  +7  b5
-```
-
-**后 6 字节（b0–b5）不是 3 个 u16，也没有"中心点/尺寸"字段。** 它们是 4 个 12-bit 坐标打包成的 48-bit 小端整数：
-
-```
-packed = x1 | (y1 << 12) | (x2 << 24) | (y2 << 36)
-```
-
-| 字节 | 内容 |
-|------|------|
-| b0 | x1 低 8 位 |
-| b1 | x1 高 4 位（低半字节）｜y1 低 4 位（高半字节） |
-| b2 | y1 高 8 位 |
-| b3 | x2 低 8 位 |
-| b4 | x2 高 4 位（低半字节）｜y2 低 4 位（高半字节） |
-| b5 | y2 高 8 位 |
-
-- `x1, y1, x2, y2` 是检测框的**左上角与右下角**，各 12-bit，按**整屏**归一化到 `0..4095`。与识别区域（ROI）无关：ROI 只决定模型看哪一块，坐标已映射回整屏。
-- 转屏幕像素：`px = round(x * 屏幕宽 / 4095)`，`py = round(y * 屏幕高 / 4095)`。屏幕中心约为 `(2048, 2048)`（0..4095 的中点是 2047.5）。
-- 解码（Lua）：
+### 结果头（所有 kind 共用，8 字节）
 
 ```lua
-local b0, b1, b2, b3, b4, b5 = string.byte(data, pos + 2, pos + 7)
-local x1 = b0 | ((b1 & 0x0F) << 8)
-local y1 = (b1 >> 4) | (b2 << 4)
-local x2 = b3 | ((b4 & 0x0F) << 8)
-local y2 = (b4 >> 4) | (b5 << 4)
+local req_id, status, flags, age_ms, count = string.unpack("<I2BBI2I2", data)
 ```
 
-- 单帧 body ≤ 58 字节时最多 **7 个目标**；更多目标会自动分片（完整 body ≤ 1024 字节，最多约 127 个目标）。
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `req_id` | u16 | `0` = 周期/主动结果；非 0 = 回显你按需请求时给的 `req_id` |
+| `status` | u8 | `0` 正常，`1` 识别已暂停，`2` 忙，`3` 方案/模型未就绪，`4` 请求无效 |
+| `flags` | u8 | bit0 = 结果过多被截断 |
+| `age_ms` | u16 | 从截图到发出的耗时（毫秒） |
+| `count` | u16 | 条目数 |
 
-### KIND 1：OCR 文本结果 body
+条目从第 9 字节开始。**坐标**统一为 `0..65535` 归一化（对应整幅画面宽/高，当前方向），换算像素：`px = math.floor(v * 屏幕宽 / 65535 + 0.5)`。**分数**统一为 `0..1000`（千分比，`score / 10` 即百分比）。条目不完整时整条结果应丢弃。
 
-App 内置 PP-OCRv4（检测 + 识别 + 方向分类，ONNX Runtime CPU），识别结果按阅读顺序排列：
+### kind 0：检测（YOLO）
 
-```
-[req_id u8]     0 = 定时/主动结果；非 0 = 回显 0x04 按需请求的 req_id
-[flags u8]      保留（当前恒 0，用于后续扩展）
-[count u8]      文本条数（0 表示没有识别到文字，按需请求也会回包）
-循环 count 次，每条：
-  score u8      识别置信度 0..100
-  6B packed x1,y1,x2,y2   （与 KIND 0 相同的 4×12-bit 小端坐标，整屏归一化 0..4095）
-  text_len u8   UTF-8 字节数（1..255）
-  text           UTF-8 文字
-```
-
-- 完整 body 上限 1024 字节；单条文字超过 255 字节或总长将超限时截断（按 UTF-8 字符边界），保证 `count` 与实际记录一致。
-- 定时模式可配置「仅变化时回传」「无文字时不回传」；按需请求（req_id 非 0）总是回包，没识别到文字时 `count=0`。
-
-### KIND 2：模板匹配结果 body
-
-App 在工作台「模板匹配」任务中按当前方案识别：每个检测组有一块搜索区域和一组模板（模板从完整截图的框选区域生成；组内 1 张模板 = 是否存在，多张模板 = 取最高分且过阈值的那张，否则未匹配）。结果按**全量组状态快照**发送：
-
-```
-[req_id u8]      0 = 连续/变化结果；非 0 = 回显 0x06 按需请求的 req_id
-[flags u8]       保留（当前恒 0）
-[group_count u8] 检测组数量
-循环 group_count 次，每组 9 字节：
-  group_id u8     组号（工作台显示的 G1/G2…，创建后稳定不变）
-  state u8        0 = 未匹配；1..254 = 模板状态值（工作台「状态值」）
-  score u8        该组最高分 0..100
-  6B packed x1,y1,x2,y2  （与 KIND 0 相同的 4×12-bit 小端坐标，整屏归一化 0..4095；未匹配时全 0）
-```
-
-- 每次消息都带**全部检测组**的当前状态；工作台「仅状态变化时回传」开启时只在任一组状态值变化后才发送（内容仍是全量快照），关闭时每次连续识别都发送。
-- 板子 `0x06` 按需请求**必定回包**：即使全部未匹配，也会收到各组 `state=0`。
-- 固定段之后预留追加 TLV 扩展（旧解析按 `group_count` 读完固定段即可，天然兼容）。
-
-## 板子 → App（Lua 控制指令）
-
-新帧头 **`55 AB`**（避开 11 字节光标包的 `55 AA` 前缀）：
-
-```
-55 AB | LEN | VCHUNK...
-LEN = len(VCHUNK)，整帧总长 = 3 + len(VCHUNK) ≤ 64B
-```
-
-- VCHUNK 布局同上，KIND 固定为 `3`。
-- body = `[cmd u8][data...]`：`cmd` 取 `0..255`，`data` 最多 **256 字节**。
-- 仅当 App 在 HOST_INFO 状态帧里置位 `flags bit2 (VISION_CAP)` 且链路在线时板子才发送；旧 App / 旧固件互相忽略。
-- USB 通道上 55 AB 帧与 11 字节光标包共用 vendor IN 流，按帧头区分；发送控制帧时板子会暂停光标写入，避免字节交错。
-- App 收到后写入视觉日志（`收到视觉控制指令：cmd=0x.. data=NB [hex] → 动作`）。
-
-### 控制指令
-
-| cmd | data | 含义 |
-|-----|------|------|
-| `0x01` | 自定义 | 示例/通用指令，App 只记日志 |
-| `0x02` | 空 | **暂停识别**：采集继续但丢弃帧、不推理、不回传结果，清空悬浮框 |
-| `0x03` | 空 | **恢复识别**：恢复正常推理与结果回传 |
-| `0x04` | `req_id` + 可选 TLV | **OCR 按需识别一次**（见下） |
-| `0x05` | TLV | **修改 OCR 配置**（目前支持设置白名单） |
-| `0x06` | `req_id` + 可选 TLV | **模板匹配按需识别一次**（见下） |
-
-- 暂停/恢复只在 vPointer 的视觉采集服务运行时生效；服务未运行时指令只记日志。
-- 暂停期间不向板子发送任何识别结果；`0x04` / `0x06` 请求在暂停期间会被忽略（日志注明）。重复的暂停/恢复指令幂等。
-- Lua 用法：`vision_send(0x02)` 暂停，`vision_send(0x03)` 恢复（`data` 可省略）。
-
-#### 0x04：OCR 按需请求
-
-```
-data = [req_id u8] + 可选 TLV 列表
-TLV = [tag u8][len u8][value len 字节]
-```
-
-| tag | value | 说明 |
-|-----|-------|------|
-| `0x01` | 8 字节：`x1,y1,x2,y2`（各 u16 LE，0..65535 整屏归一化） | 本次识别使用的 ROI（不传则用面板配置的识别区域） |
-| `0x02` | UTF-8 字符串 | 本次识别使用的白名单（不传则用当前配置；空串=本次不过滤） |
-| 其他 | — | 忽略（预留扩展） |
-
-- 仅 OCR 任务且视觉采集服务运行时有效；平时（仅按需模式）不识别，收到请求才识别一次；定时模式也会优先处理请求。
-- 只保留最新一条待处理请求；`req_id` 会带回 `KIND 1` 结果 body 首字节。
-- 无论如何都会回包：有文字返回文字，没文字/全被白名单过滤则 `count=0`。
-
-#### 0x05：OCR 配置
-
-```
-data = TLV 列表（同上）
-```
-
-| tag | value | 说明 |
-|-----|-------|------|
-| `0x02` | UTF-8 字符串 | 设置全局 OCR 白名单并持久化（空串/len=0 = 清空，不过滤）；面板输入框同步更新 |
-| 其他 | — | 忽略（预留扩展） |
-
-Lua 用法示例：
+每条 12 字节：
 
 ```lua
-vision_send(0x04, string.char(7))                       -- 请求一次 OCR，req_id=7
-vision_send(0x05, string.char(0x02, 10) .. "0123456789") -- 全局只保留数字
+local class_id, score, x1, y1, x2, y2 = string.unpack("<I2I2I2I2I2I2", data, pos)
+pos = pos + 12
 ```
 
-#### 0x06：模板匹配按需请求
+`x1,y1` 为检测框左上角，`x2,y2` 为右下角。
 
-```
-data = [req_id u8] + 可选 TLV 列表（tag u8, len u8, value[len]；当前无定义 tag，未知忽略）
-```
+### kind 1：OCR
 
-- 仅模板匹配任务且视觉采集服务运行时有效；立即对当前画面识别一次，`req_id` 会带回 `KIND 2` 结果 body 首字节。
-- 只保留最新一条待处理请求；暂停期间忽略（日志注明）；无论是否匹配到都会回包（全部 `state=0`）。
-
-Lua 用法示例：
+每条变长（App 内置 PP-OCRv4，按阅读顺序）：
 
 ```lua
-vision_send(0x06, string.char(9))   -- 请求一次模板匹配，req_id=9
+local score, x1, y1, x2, y2, text_len = string.unpack("<I2I2I2I2I2I2", data, pos)
+local text = string.sub(data, pos + 12, pos + 11 + text_len)   -- UTF-8
+pos = pos + 12 + text_len
 ```
 
-## Lua API
+### kind 2：模板匹配
 
-| API | 参数 | 返回 | 说明 |
-|-----|------|------|------|
-| `on_vision(kind, data)` | `kind`: 整数（0=YOLO，1=OCR，2=模板匹配，3=控制）；`data`: 二进制字符串（完整 body） | 忽略 | 收到一条完整视觉消息时调用。广播入口，**无需 enable_listen**，无拦截语义。 |
-| `vision_send(cmd, data)` | `cmd`: 0..255；`data`: 二进制字符串，≤256 字节（可省略） | bool | 发一条控制指令给 App。入队成功返回 true；未连接到支持视觉的 App 或队列满返回 false。非阻塞。保留 `cmd`：`0x02` 暂停识别、`0x03` 恢复识别、`0x04` OCR 按需、`0x05` OCR 配置、`0x06` 模板匹配按需。 |
+每组 14 字节，**全量快照**（每次都包含所有检测组）：
 
-- `on_vision` 触发频率：YOLO 按推理帧率（常见 60–120 帧/秒）；OCR 按扫描间隔（默认 500ms）或板子 `0x04` 请求；模板匹配按新帧节流（默认约 100ms，仅状态变化回传时可更少）或板子 `0x06` 请求。**不要每帧 print、不要用 `tick()` 轮询**；需要日志或限频发送控制指令时用 `get_now_us()` 节流。回调必须尽快返回。
-- 板端只保留最新未读消息（Lua 处理慢时旧消息被丢弃，不堆积延迟）。
-- `vision_send` 只有 2 条排队槽位；`data` 连同 `cmd` 最多 257 字节，超过单帧 59 字节 body 的部分由板端自动分片成多个 55 AB 帧。
-- 常用控制：`vision_send(0x02)` 让 App 暂停识别，`vision_send(0x03)` 恢复识别（只在 vPointer 视觉采集服务运行时生效，幂等）。
-- `data` 是二进制字符串，用 `string.byte` / `string.unpack` 按字节读取，不要当文本处理。
+```lua
+local group_id, state, score, x1, y1, x2, y2 = string.unpack("<I2I2I2I2I2I2I2", data, pos)
+pos = pos + 14
+```
 
-## 排查
+`state = 0` 表示该组未匹配（此时分数与坐标全为 0）；非 0 为工作台里配置的「状态值」。
 
-- **`on_vision` 完全不触发**：确认 vPointer 与板子链路已连接（APP 级链路常开，不需要光标服务），视觉页已开始采集且模型/模板方案加载完成，并且未处于「识别已暂停」状态（暂停时不再回传结果）。
-- **`vision_send` 返回 false**：App 未连接、App 版本过旧不支持视觉（未置位 VISION_CAP），或 2 条队列已满。
-- TCP 与 WinUSB 协议一致；切换通道不需要改脚本。
+## vision_send(type, data[, dst])
+
+向 App 发一条视觉控制，返回 `true` 表示已入队；没有连着的视觉 App 或队列满时返回 `false`（非阻塞）。`data` ≤ 256 字节，可省略。`dst` 省略时发给**最近发来结果的那台**。
+
+| 常量 | 值 | `data` | 作用 |
+|---|---|---|---|
+| `VISION_PAUSE` | 0x40 | 空 | 暂停识别（不推理、不回传周期结果） |
+| `VISION_RESUME` | 0x41 | 空 | 恢复识别 |
+| `VISION_OCR_REQUEST` | 0x42 | `req_id u16, 0 u16, TLV…` | OCR 按需识别一次 |
+| `VISION_OCR_CONFIG` | 0x43 | `TLV…` | 修改 OCR 全局配置（App 端保存） |
+| `VISION_TEMPLATE_REQUEST` | 0x44 | `req_id u16, 0 u16` | 模板匹配按需识别一次 |
+
+- 按需请求**一定会回包**（结果带回你的 `req_id`；暂停期间回 `status = 1`、`count = 0`）。`req_id` 用非 0 值。
+- TLV 格式：`tag u8 | len u16 | value`，即 `string.pack("<BI2", tag, #value) .. value`。
+
+| tag | 用于 | value |
+|---|---|---|
+| `0x01` ROI | OCR_REQUEST | 8 字节：`x1, y1, x2, y2`（u16，0..65535 归一化） |
+| `0x02` 白名单 | OCR_REQUEST（仅本次）/ OCR_CONFIG（全局，空串 = 清空） | UTF-8 字符集 |
+
+## 示例
+
+```lua
+local SW, SH = 1920, 1080
+function init() SW, SH = get_screen_size() end
+
+function on_vision(kind, data, src)
+    if kind ~= 0 or #data < 8 then return end
+    local _, status, _, _, count = string.unpack("<I2BBI2I2", data)
+    if status ~= 0 or #data < 8 + count * 12 then return end
+    local pos = 9
+    for i = 1, count do
+        local id, score, x1, y1, x2, y2 = string.unpack("<I2I2I2I2I2I2", data, pos)
+        pos = pos + 12
+        local cx = math.floor((x1 + x2) / 2 * SW / 65535 + 0.5)
+        local cy = math.floor((y1 + y2) / 2 * SH / 65535 + 0.5)
+        -- 用 cx, cy 做点什么；不要每帧 print
+    end
+end
+
+local seq = 0
+local function ocr_digits_top_half()
+    seq = seq % 65535 + 1
+    local roi = string.pack("<I2I2I2I2", 0, 0, 65535, 32767)
+    local data = string.pack("<I2I2", seq, 0)
+        .. string.pack("<BI2", 0x01, #roi) .. roi
+        .. string.pack("<BI2", 0x02, 10) .. "0123456789"
+    return vision_send(VISION_OCR_REQUEST, data)
+end
+```
+
+> `on_vision` 触发频率：YOLO 按推理帧率（常见 60–120 次/秒），OCR 按扫描间隔或按需，模板匹配按画面变化或按需。回调内必须尽快返回：不要每帧 `print`、不要在 `tick()` 里轮询；需要限频时用 `get_now_us()`。

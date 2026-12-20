@@ -9,7 +9,7 @@ pico-hid-mapper 内置 **Lua 5.4.6** 解释器，让你用脚本自定义按键/
 ## 数据流
 
 ```
-USB HID 设备 / 手柄 (Gamepad) / 触摸板 / WebSocket / 串口 55 AA 帧 (键盘/鼠标/自定义事件)
+USB HID 设备 / 手柄 (Gamepad) / 触摸板 / WebSocket / PHLink 上位机 (键盘/鼠标/自定义事件)
       │
       ▼
 映射引擎 (去抖 / 边沿检测)
@@ -33,7 +33,7 @@ Lua 引擎 (bitmap 过滤: 只有你声明监听的键/事件才进入 Lua VM)
 
 ```
 Web 前端 / LuaEditorDialog → WebSocket CMD 0x01 → ws_ipc → lua_binder_on_custom_event
-串口 55 AA 帧 CMD 0xFA   → lua_binder_on_custom_event
+PHLink LUA_EVENT (0x54)  → lua_binder_on_custom_event   （PHBox Link 等上位机，USB/UDP/串口）
 ```
 
 板载 BOOTSEL 按键路径（触发 `on_boot_button(pressed)`）：
@@ -42,11 +42,11 @@ Web 前端 / LuaEditorDialog → WebSocket CMD 0x01 → ws_ipc → lua_binder_on
 core0 BOOTSEL 消抖轮询 (10ms 采样, 连续 3 次一致) → 引擎 IPC → lua_binder_on_boot_button
 ```
 
-vPointer 视觉链路路径（触发 `on_vision(kind, data)`，详见 [视觉链路](/api/vision-link)）：
+vPointer 视觉链路路径（触发 `on_vision(kind, data, src)`，详见 [视觉链路](/api/vision-link)）：
 
 ```
-vPointer App YOLO/OCR/模板结果 → 55 AA 帧 CMD 0x56（USB 直连 / TCP 6536 同一套）→ 板端重组 → on_vision(kind, data)
-Lua vision_send(cmd, data) → 55 AB 帧 → vPointer App（0x02/0x03 暂停/恢复识别、0x04/0x05 OCR、0x06 模板匹配按需）
+vPointer App 检测/OCR/模板结果 → PHLink（USB 直连 / UDP 6540）→ on_vision(kind, data, src)
+Lua vision_send(type, data[, dst]) → PHLink → vPointer App（暂停/恢复识别、OCR/模板按需识别、OCR 配置）
 ```
 
 脚本主动输出（两条**互不相干**的通路，别混淆）：
@@ -127,7 +127,7 @@ end
 function tick(dt_us)
 end
 
--- 自定义字符串事件 (来自 WebSocket / 串口 55 AA 帧)
+-- 自定义字符串事件 (来自 WebSocket / PHLink 上位机)
 function on_custom_event(str)
     return false
 end
@@ -242,7 +242,7 @@ end
 | `on_custom_event(str)` | `str`: 字符串, 最大 **128 字节** (WS) / **60 字节** (HID) | `true`=拦截 | 外部通过 WebSocket (CMD 0x01) 或 HID CMD 0xFA 发送文本时触发。**无需 enable_listen**。 |
 | `on_boot_button(pressed)` | `pressed`: bool (true=按下, false=松开) | 忽略 | 板载 BOOTSEL 按键状态变化时触发 (固件消抖确认, 约 20–30ms 延迟)。**无需 enable_listen**, 无拦截语义, 仅定义了此函数的脚本才会收到事件。 |
 | `on_touchpad(meta, dims, x0, y0, ..., x9, y9)` | 见 [触摸板](#触摸板-on-touchpad) | 忽略 | 手柄触摸板快照：触点数据**变化时整帧上报**（固件逐字节去重，静止不调用）；拔出补发一帧全零。**无需 enable_listen**, 无拦截语义。 |
-| `on_vision(kind, data)` | `kind`: int（0=YOLO，1=OCR，2=模板匹配，3=控制）；`data`: 二进制字符串（完整 body） | 忽略 | vPointer App 发来一条完整视觉消息时触发。**无需 enable_listen**, 无拦截语义。格式见[视觉链路](/api/vision-link)。 |
+| `on_vision(kind, data, src)` | `kind`: int（0=检测 YOLO，1=OCR，2=模板匹配）；`data`: 二进制字符串（8 字节结果头 + 条目）；`src`: 来源连接编号 | 忽略 | vPointer App 发来一条视觉结果时触发。**无需 enable_listen**, 无拦截语义。格式见[视觉链路](/api/vision-link)。 |
 | `tick(dt_us)` | `dt_us`: 距上次 tick 的微秒差 | 忽略 | 主循环限频调用, 约 10kHz (0.1ms 一次)。 |
 
 **拦截语义 (重要)**：
@@ -589,42 +589,38 @@ input_mouse_move(100, 0)      -- 向右移动 100 像素
 
 ## 视觉链路（on_vision / vision_send）
 
-vPointer App 的视觉识别结果经 55 AA 帧（CMD 0x56）发到板子，完整消息到达后调用 Lua 的 `on_vision(kind, data)`；Lua 用 `vision_send(cmd, data)` 回传控制指令，板子用 55 AB 帧发给 App。App 把收到的指令写入日志并执行保留动作：`0x02` 暂停、`0x03` 恢复、`0x04`/`0x05` OCR、`0x06` 模板匹配按需。USB 直连与 TCP 6536 使用**同一套帧格式**；APP 级板子链路常开（不需要启动光标服务），链路在线且视觉采集服务运行时生效。帧级细节与分片规则见[视觉链路](/api/vision-link)。
+vPointer App 的视觉识别结果经统一链路协议 PHLink（USB 直连优先，回退 USB 网卡 UDP 6540，格式相同）发到板子，板子调用 Lua 的 `on_vision(kind, data, src)`；Lua 用 `vision_send(type, data[, dst])` 向 App 发控制指令（暂停 / 恢复 / 按需识别）。字段级格式见[视觉链路](/api/vision-link)。
 
 | API | 参数 | 返回 | 说明 |
 |------|------|------|------|
-| `on_vision(kind, data)` | `kind`: int（0=YOLO，1=OCR，2=模板匹配，3=控制）；`data`: 二进制字符串（完整 body） | 忽略 | 广播入口（无需 enable_listen），每收到一条完整视觉消息调用一次，无拦截语义。格式见[视觉链路](/api/vision-link)。 |
-| `vision_send(cmd, data)` | `cmd`: 0..255；`data`: 二进制字符串，≤256 字节（可省略） | bool | 向 App 发一条控制指令。未连接到支持视觉的 App 或队列满返回 false；非阻塞。保留 `cmd`：`0x02` 暂停识别、`0x03` 恢复识别、`0x04`/`0x05` OCR、`0x06` 模板匹配按需。 |
+| `on_vision(kind, data, src)` | `kind`: int（0=检测 YOLO，1=OCR，2=模板匹配）；`data`: 二进制字符串（8 字节结果头 + 条目）；`src`: 来源连接编号 | 忽略 | 广播入口（无需 enable_listen），每收到一条结果调用一次，无拦截语义。 |
+| `vision_send(type, data[, dst])` | `type`: `VISION_PAUSE`/`VISION_RESUME`/`VISION_OCR_REQUEST`/`VISION_OCR_CONFIG`/`VISION_TEMPLATE_REQUEST`（0x40..0x44）；`data`: 二进制字符串，≤256 字节（可省略）；`dst`: 目标连接（省略=最近发来结果的那台） | bool | 非阻塞。没有连着的视觉 App 或队列满返回 false。 |
 
-**`kind == 0`（YOLO）body 格式（严格按字节解析，不要当文本）**：
+**结果头（所有 kind 共用，8 字节，小端）**：`local req_id, status, flags, age_ms, count = string.unpack("<I2BBI2I2", data)`
 
-- `data[1]` = `count`（目标数量，u8）。
-- 之后每条 **8 字节**（小端打包）：
-  - 第 1 字节 `class_id`（u8）；第 2 字节 `score`（u8，0..100 百分比）；
-  - 第 3–8 字节（6 字节）：一个 48-bit 小端整数 `packed = x1 | (y1 << 12) | (x2 << 24) | (y2 << 36)`，解出 4 个 12-bit 坐标；
-  - 字节序：`b0`=x1 低 8 位，`b1`=x1 高 4 位（低半字节）| y1 低 4 位（高半字节），`b2`=y1 高 8 位，`b3`=x2 低 8 位，`b4`=x2 高 4 位（低半字节）| y2 低 4 位（高半字节），`b5`=y2 高 8 位；
-  - `x1,y1,x2,y2` 是**检测框左上角与右下角**（**没有中心点/尺寸字段**），各 12-bit 归一化到**整屏** `0..4095`（与识别区域 ROI 无关）；
-  - 转屏幕像素：`px = round(x * 屏幕宽 / 4095)`，`py = round(y * 屏幕高 / 4095)`；屏幕中心约为 `(2048, 2048)`。
+- `req_id`：0 = 周期结果，非 0 = 回显按需请求的号；`status`：0 正常 / 1 已暂停 / 2 忙 / 3 未就绪 / 4 请求无效；`flags` bit0 = 被截断；`age_ms` = 截图到发出耗时。
+- 条目从第 9 字节开始；坐标统一 `0..65535` 归一化（整幅画面），换算像素 `px = math.floor(v * 屏幕宽 / 65535 + 0.5)`；分数统一 `0..1000`。
 
-> 解码：`x1 = b0 | ((b1 & 0x0F) << 8)`，`y1 = (b1 >> 4) | (b2 << 4)`，`x2 = b3 | ((b4 & 0x0F) << 8)`，`y2 = (b4 >> 4) | (b5 << 4)`。
-> 单帧 body ≤58 字节（最多 7 个目标），更多目标自动分片重组；完整 body 上限 1024 字节。
-> `on_vision` 触发频率随任务不同：YOLO 按推理帧率（常见 60–120 帧/秒），OCR 按扫描间隔/按需，模板匹配按新帧节流/按需。不要每帧 print、不要用 `tick()` 轮询；需要限频/日志时用 `get_now_us()` 节流，回调内必须尽快返回。
-> 板端只保留最新未读消息（Lua 处理慢时旧消息被丢弃，不堆积延迟）；`vision_send` 队列 2 条，未连接/不支持视觉或队列满时返回 false。
-> `kind == 3`（控制）只出现在板 → App 方向：`body = [cmd u8][data...]`，`data` ≤256 字节。
+**条目格式**：
 
-**`kind == 1`（OCR）body 格式**（App 内置 PP-OCRv4，结果按阅读顺序）：
+| kind | 每条 | `string.unpack` 格式 |
+|---|---|---|
+| 0 检测 | 12 字节：`class_id, score, x1, y1, x2, y2` | `"<I2I2I2I2I2I2"` |
+| 1 OCR | 变长：`score, x1, y1, x2, y2, text_len` + UTF-8 文字 | `"<I2I2I2I2I2I2"` 后取 `text_len` 字节 |
+| 2 模板 | 14 字节：`group_id, state, score, x1, y1, x2, y2`（全量快照，`state=0` = 未匹配） | `"<I2I2I2I2I2I2I2"` |
 
-- 头部 3 字节：`[req_id u8][flags u8=0][count u8]`；`req_id=0` 表示定时结果，非 0 回显 `0x04` 请求号；`count=0` 表示没有文字（按需请求也会回包）。
-- 每条：`score u8`（0..100）| 6B 打包的 `x1,y1,x2,y2`（与 YOLO 相同，各 12-bit 整屏归一化）| `text_len u8`（1..255）| UTF-8 文字字节。
-- 完整 body ≤1024 字节；超长文字/条数按 UTF-8 字符边界截断，`count` 与实际记录一致。`on_vision(1, data)` 收到的 `data` 就是这个 body。
+`x1,y1` 为框左上角、`x2,y2` 为右下角（没有中心点/尺寸字段）。
 
-**控制指令（Lua → App，`vision_send(cmd, data)`）**：
+**控制指令（`vision_send`）**：
 
-- `0x01` 示例/通用（App 只记日志）。
-- `0x02` 暂停识别（App 丢帧、不推理、不回传结果、清空悬浮框）；`0x03` 恢复识别；`data` 可省略。暂停期间忽略 `0x04`。
-- `0x04` OCR 按需识别一次：`data = [req_id u8] + 可选 TLV`；TLV = `[tag u8][len u8][value...]`，tag `0x01` = 8B ROI（`x1,y1,x2,y2` 各 u16 LE，整屏 0..65535 归一化），tag `0x02` = 本次白名单 UTF-8（空串=本次不过滤）；未知 tag 忽略（预留扩展）。结果以 `kind=1` 回包并带回 `req_id`。只保留最新一条待处理请求。
-- `0x05` 修改 OCR 配置：`data` 为 TLV；tag `0x02` = 全局白名单 UTF-8（空串/len=0=清空，不过滤），持久化并同步面板。未知 tag 忽略。
-- 仅在 vPointer 视觉采集服务运行时生效（0x05 即使未采集也持久化）；重复指令幂等。示例：`vision_send(0x04, string.char(7))`；`vision_send(0x05, string.char(0x02, 10) .. "0123456789")`。
+- `VISION_PAUSE` / `VISION_RESUME`：暂停 / 恢复识别，`data` 省略。
+- `VISION_OCR_REQUEST`：OCR 按需识别一次，`data = string.pack("<I2I2", req_id, 0) .. TLV...`；结果带回 `req_id`（暂停期间回 `status=1`）。
+- `VISION_OCR_CONFIG`：修改 OCR 全局配置，`data` 为 TLV（App 端保存）。
+- `VISION_TEMPLATE_REQUEST`：模板匹配按需识别一次，`data = string.pack("<I2I2", req_id, 0)`。
+- TLV = `string.pack("<BI2", tag, #value) .. value`；tag `0x01` = ROI（`string.pack("<I2I2I2I2", x1, y1, x2, y2)`，0..65535 归一化），tag `0x02` = 白名单 UTF-8（CONFIG 中空串=清空）。
+
+> `on_vision` 触发频率随任务不同：YOLO 按推理帧率（常见 60–120 次/秒），OCR 按扫描间隔/按需，模板匹配按画面变化/按需。不要每帧 print、不要用 `tick()` 轮询；需要限频时用 `get_now_us()`，回调内必须尽快返回。
+> 板端只保留最新未读结果（Lua 处理慢时旧结果被丢弃，不堆积延迟）。
 
 ---
 
@@ -1021,7 +1017,7 @@ touch_up(id)
 - **没有阻塞 sleep**: 回调必须立刻返回。如果需要使用sleep，用**协程** (见下文)。
 - **单次进入 VM 有 10ms 墙钟预算**: 固件每 2 万条指令轮询一次执行耗时，单次回调（含该次回调内恢复运行的所有协程分片）累计超过 10ms 即抛错中断，日志报 `script exceeded 10000us step budget (infinite loop?)`。正常回调只有几十~几百条指令（微秒级）；协程每片都极短，长期运行不受影响。真正的死循环（如 `while true do end`）会在预算内被拦下。**多模块下同一次事件的聚合调用算"一次进入 VM"**：该事件里所有模块的 handler **共享**这 10ms——排在后面的模块可能被前面的重 handler 挤掉预算，别让任何单个回调做重活。
 - **`on_touchpad` 自带固件级节流**: 与上次分发的快照逐字节相同就不调用（手指静止零开销），但滑动时约等于手柄报文率（可达数百 Hz）——回调内只做差分/比较这类轻量计算，输出动作交给 `input_*` 或状态位，别在里面 print 每一帧。
-- **`on_vision` 按推理帧率触发**（YOLO 常见 60–120 Hz；OCR 默认 500ms 一次或板子 0x04 按需）：每帧都要进入 VM，回调内避免建表/大分配/print；按需用 `get_now_us()` 限频，且不要用 `tick()` 轮询视觉结果（`tick` 约 10kHz，开销更高）。
+- **`on_vision` 按推理帧率触发**（YOLO 常见 60–120 Hz；OCR 按扫描间隔或 `VISION_OCR_REQUEST` 按需）：每帧都要进入 VM，回调内避免建表/大分配/print；按需用 `get_now_us()` 限频，且不要用 `tick()` 轮询视觉结果（`tick` 约 10kHz，开销更高）。
 - **脚本大小 ≤ 64KB**。
 
 ---
@@ -1606,12 +1602,9 @@ end
 echo -ne '\x01tap(540,1200)' | websocat ws://192.168.73.1:80/ws
 ```
 
-```
-# HID OUT 帧格式 (CMD 0xFA)
-[55 AA][0D][FA]tap(540,1200)
-```
+上位机经 PHLink 发 `LUA_EVENT`（type `0x54`，payload 即字符串）同样触发 `on_custom_event`。
 
-> WS 路径最大 128 字节，HID 路径最大 60 字节。超出截断。
+> WS 路径最大 128 字节，PHLink 路径最大 255 字节。超出截断。
 
 ### BOOTSEL 按键 (on_boot_button)
 
@@ -1806,7 +1799,7 @@ HTTP 层面对应：
 - **想"按住持续触发"却只写 `on_key`** → 边沿只触发一次；用 `tick` + `down` 标志。
 - **多个键共用一个触点变量** → 会串。用 `touches[keycode]` 表分开管理。
 - **`on_custom_event` 里忘了 `return true`** → core 虽无默认处理，但返回 `false` 表示 "未处理"。
-- **把 `on_vision` 的 `data` 当文本或猜成 u16 中心/尺寸** → 它是二进制字符串，YOLO 每条记录 8B：类别/置信度/6 字节打包的 `x1,y1,x2,y2`（各 12-bit，小端位打包）；必须用 `string.byte` 按位解，格式见「视觉链路」一节。
+- **把 `on_vision` 的 `data` 当文本或猜成中心/尺寸** → 它是二进制字符串：8 字节结果头之后，检测每条 12B（`class_id, score, x1, y1, x2, y2`，均为 u16 小端，坐标 0..65535 是框的左上/右下角）；用 `string.unpack("<I2I2I2I2I2I2", data, pos)` 解，格式见「视觉链路」一节。
 - **`on_vision` 里每帧 `print` 或改在 `tick()` 里轮询** → 回调按推理帧率触发，逐帧打印会拖慢 Lua；用 `get_now_us()` 每秒汇总一次即可。
 - **字符串超上限** → `on_custom_event` 的 `str` 会被截断 (WS:128B / HID:60B)。长指令用简短格式或拆分发送。
 - **手柄 SELECT+RS 组合键** → 同时按下 SELECT + RS (右摇杆按下) 会**切换映射开关**（与槽位切槽热键不同，这是开/关切换）。切换时虚拟光标自动显示/隐藏。此行为在 `on_gamepad_btn` 之前执行，Lua **无法拦截**这个组合键。
