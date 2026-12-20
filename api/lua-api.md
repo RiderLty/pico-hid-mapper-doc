@@ -46,7 +46,7 @@ vPointer 视觉链路路径（触发 `on_vision(kind, data)`，详见 [视觉链
 
 ```
 vPointer App YOLO/OCR/模板结果 → 55 AA 帧 CMD 0x56（USB 直连 / TCP 6536 同一套）→ 板端重组 → on_vision(kind, data)
-Lua vision_send(cmd, data) → 55 AB 帧 → vPointer App（记日志；0x02/0x03 暂停/恢复识别）
+Lua vision_send(cmd, data) → 55 AB 帧 → vPointer App（0x02/0x03 暂停/恢复识别、0x04/0x05 OCR、0x06 模板匹配按需）
 ```
 
 脚本主动输出（两条**互不相干**的通路，别混淆）：
@@ -242,7 +242,7 @@ end
 | `on_custom_event(str)` | `str`: 字符串, 最大 **128 字节** (WS) / **60 字节** (HID) | `true`=拦截 | 外部通过 WebSocket (CMD 0x01) 或 HID CMD 0xFA 发送文本时触发。**无需 enable_listen**。 |
 | `on_boot_button(pressed)` | `pressed`: bool (true=按下, false=松开) | 忽略 | 板载 BOOTSEL 按键状态变化时触发 (固件消抖确认, 约 20–30ms 延迟)。**无需 enable_listen**, 无拦截语义, 仅定义了此函数的脚本才会收到事件。 |
 | `on_touchpad(meta, dims, x0, y0, ..., x9, y9)` | 见 [触摸板](#触摸板-on-touchpad) | 忽略 | 手柄触摸板快照：触点数据**变化时整帧上报**（固件逐字节去重，静止不调用）；拔出补发一帧全零。**无需 enable_listen**, 无拦截语义。 |
-| `on_vision(kind, data)` | `kind`: int（0=YOLO，1=OCR，2=模板 预留，3=控制）；`data`: 二进制字符串（完整 body） | 忽略 | vPointer App 发来一条完整视觉消息时触发。**无需 enable_listen**, 无拦截语义。格式见[视觉链路](/api/vision-link)。 |
+| `on_vision(kind, data)` | `kind`: int（0=YOLO，1=OCR，2=模板匹配，3=控制）；`data`: 二进制字符串（完整 body） | 忽略 | vPointer App 发来一条完整视觉消息时触发。**无需 enable_listen**, 无拦截语义。格式见[视觉链路](/api/vision-link)。 |
 | `tick(dt_us)` | `dt_us`: 距上次 tick 的微秒差 | 忽略 | 主循环限频调用, 约 10kHz (0.1ms 一次)。 |
 
 **拦截语义 (重要)**：
@@ -589,12 +589,12 @@ input_mouse_move(100, 0)      -- 向右移动 100 像素
 
 ## 视觉链路（on_vision / vision_send）
 
-vPointer App 的视觉识别结果经 55 AA 帧（CMD 0x56）发到板子，完整消息到达后调用 Lua 的 `on_vision(kind, data)`；Lua 用 `vision_send(cmd, data)` 回传控制指令，板子用 55 AB 帧发给 App。App 把收到的指令写入日志；保留指令 `cmd=0x02` 暂停识别、`cmd=0x03` 恢复识别，其余只记日志。USB 直连与 TCP 6536 使用**同一套帧格式**；需要 vPointer 光标服务正在运行且链路在线。帧级细节与分片规则见[视觉链路](/api/vision-link)。
+vPointer App 的视觉识别结果经 55 AA 帧（CMD 0x56）发到板子，完整消息到达后调用 Lua 的 `on_vision(kind, data)`；Lua 用 `vision_send(cmd, data)` 回传控制指令，板子用 55 AB 帧发给 App。App 把收到的指令写入日志并执行保留动作：`0x02` 暂停、`0x03` 恢复、`0x04`/`0x05` OCR、`0x06` 模板匹配按需。USB 直连与 TCP 6536 使用**同一套帧格式**；APP 级板子链路常开（不需要启动光标服务），链路在线且视觉采集服务运行时生效。帧级细节与分片规则见[视觉链路](/api/vision-link)。
 
 | API | 参数 | 返回 | 说明 |
 |------|------|------|------|
-| `on_vision(kind, data)` | `kind`: int（0=YOLO，1=OCR 预留，2=模板 预留，3=控制）；`data`: 二进制字符串（完整 body） | 忽略 | 广播入口（无需 enable_listen），每收到一条完整视觉消息调用一次，无拦截语义。 |
-| `vision_send(cmd, data)` | `cmd`: 0..255；`data`: 二进制字符串，≤256 字节（可省略） | bool | 向 App 发一条控制指令。未连接到支持视觉的 App 或队列满返回 false；非阻塞。保留 `cmd`：`0x02` 暂停识别、`0x03` 恢复识别。 |
+| `on_vision(kind, data)` | `kind`: int（0=YOLO，1=OCR，2=模板匹配，3=控制）；`data`: 二进制字符串（完整 body） | 忽略 | 广播入口（无需 enable_listen），每收到一条完整视觉消息调用一次，无拦截语义。格式见[视觉链路](/api/vision-link)。 |
+| `vision_send(cmd, data)` | `cmd`: 0..255；`data`: 二进制字符串，≤256 字节（可省略） | bool | 向 App 发一条控制指令。未连接到支持视觉的 App 或队列满返回 false；非阻塞。保留 `cmd`：`0x02` 暂停识别、`0x03` 恢复识别、`0x04`/`0x05` OCR、`0x06` 模板匹配按需。 |
 
 **`kind == 0`（YOLO）body 格式（严格按字节解析，不要当文本）**：
 
@@ -608,7 +608,7 @@ vPointer App 的视觉识别结果经 55 AA 帧（CMD 0x56）发到板子，完�
 
 > 解码：`x1 = b0 | ((b1 & 0x0F) << 8)`，`y1 = (b1 >> 4) | (b2 << 4)`，`x2 = b3 | ((b4 & 0x0F) << 8)`，`y2 = (b4 >> 4) | (b5 << 4)`。
 > 单帧 body ≤58 字节（最多 7 个目标），更多目标自动分片重组；完整 body 上限 1024 字节。
-> `on_vision` 按推理帧率触发（常见 60–120 帧/秒）：不要每帧 print、不要用 `tick()` 轮询；需要限频/日志时用 `get_now_us()` 节流，回调内必须尽快返回。
+> `on_vision` 触发频率随任务不同：YOLO 按推理帧率（常见 60–120 帧/秒），OCR 按扫描间隔/按需，模板匹配按新帧节流/按需。不要每帧 print、不要用 `tick()` 轮询；需要限频/日志时用 `get_now_us()` 节流，回调内必须尽快返回。
 > 板端只保留最新未读消息（Lua 处理慢时旧消息被丢弃，不堆积延迟）；`vision_send` 队列 2 条，未连接/不支持视觉或队列满时返回 false。
 > `kind == 3`（控制）只出现在板 → App 方向：`body = [cmd u8][data...]`，`data` ≤256 字节。
 
