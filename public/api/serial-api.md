@@ -61,6 +61,8 @@ DE AD 05 00 A5 <baud:uint32 little-endian>
 - 键鼠/手柄转发、光标显示、外接屏分辨率与旋转同步都经这一条串口完成。
 - PHBox Link 会在本机提供一个虚拟串口，原有 MAKCU / Ferrum 客户端连这个虚拟串口即可照常使用（命令经 PHLink 转给设备）。
 - 选 PHLink 时串口不再直接响应 MAKCU 文本命令；没有 PHBox Link 的电脑请保持 MAKCU 模式。
+- 在电脑上显示光标：PHBox Link 选「PHBox Link 光标」，Pico 光标显示方式保持「虚拟光标」。手机上 vPointer 的光标服务也开着时两边都会显示，不需要哪边就关掉哪边。
+- 屏幕方向 / 分辨率：PHBox Link 选「修改」时以它为准（优先于手机 vPointer 上报和面板手动设置），选「不修改」时不干预。
 
 ## Ferrum Legacy 模式
 
