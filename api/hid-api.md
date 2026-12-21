@@ -2,9 +2,9 @@
 
 > 📥 **下载此API文档**：<a href="/api/hid-api.md" download>hid-api.md</a>
 
-`55 AA` 控制帧可直接驱动触屏、鼠标、键盘、手柄与 Lua 自定义事件。目前接受它的通道：触屏转发（TCP 6532，见 [触屏转发](/api/touch-forwarder)）与 PIO 口 Device 模式。
+`55 AA` 控制帧可直接驱动鼠标、键盘、手柄与 Lua 自定义事件。目前仅 **PIO 口 Device 模式**接受它（HID OUT 与 vendor/WinUSB bulk 共用同一套解析；PIO 口始终同时枚举这两个接口）。
 
-> 串口已不再接受 `55 AA` 帧（网页串口工具的对应功能暂不可用）；PC 上位机请使用 PHBox Link（串口 PHLink 模式，见 [串口协议](/api/serial-api)）。
+> 串口已不再接受 `55 AA` 帧（网页串口工具的对应功能暂不可用）；触屏转发器已改为 PHLink v2 的 `INPUT_TOUCH`（见 [触屏转发](/api/touch-forwarder)），不再使用 `55 AA` 或 TCP 6532；PC 上位机请使用 PHBox Link（串口 PHLink 模式，见 [串口协议](/api/serial-api)）。
 
 ---
 
@@ -31,32 +31,14 @@
 
 | CMD | 名称 | 说明 |
 |-----|------|------|
-| `0xFF` | 直接触屏输出 | 绕过映射引擎，直接发送触摸事件 |
 | `0xFE` | 鼠标报文 | 标准 8B HID 鼠标报告 |
 | `0xFD` | 键盘报文 | 标准 8B HID 键盘报告 |
 | `0xFC` | core_input 调度 | 直接调用映射引擎接口 |
-| `0xFB` | vmouse 状态输出 | 虚拟鼠标状态转发到网络 |
+| `0xFB` | vmouse 状态输出 | 虚拟鼠标状态写入并随 PHLink `POINTER` 推送 |
 | `0xFA` | 自定义事件 | 发送文本字符串到 Lua `on_custom_event(str)` |
 | `0xF8` | DS5 裸报文直通 | DualSense 原始输入报文（裁尾）注入映射引擎 |
 
----
-
-## CMD 0xFF — 直接触屏输出
-
-payload 10 字节。直接调 `touch_queue_push`，绕过映射引擎。
-
-```
-55 AA 0B FF [action:u8] [id:u8] [x:i32 LE] [y:i32 LE]
-```
-
-| 偏移 | 字段 | 类型 | 说明 |
-|------|------|------|------|
-| 0 | action | u8 | 1=DOWN / 2=MOVE / 3=UP |
-| 1 | id | u8 | 触点 ID |
-| 2–5 | x | i32 LE | X 坐标 (0..0x7FFFFFFE) |
-| 6–9 | y | i32 LE | Y 坐标 (0..0x7FFFFFFE) |
-
-tip 由 action 推导（DOWN/MOVE → 按下，UP → 抬起），contact_count=1。
+> 原顶层 `0xFF` 直接触屏输出以及 `0xFC` 子命令 `0xF7`（转发器状态订阅）/ `0xF8`（原生触摸）已随旧触摸转发协议删除；触摸转发统一走 PHLink `INPUT_TOUCH`。
 
 ---
 
@@ -106,6 +88,7 @@ payload[0] = subcmd，之后为对应参数。
 | `0xFC` | `core_input_keyboard` | keycode:u8 + down:u8 (2B) | 4 |
 | `0xFB` | `core_input_orientation` | orientation:u8 (1B) | 3 |
 | `0xF9` | `core_input_gamepad_abs` / `core_input_gamepad_btn` | ls_x:i16 + ls_y:i16 + rs_x:i16 + rs_y:i16 + lt:i16 + rt:i16 + buttons:u32 (16B) | 18 (`0x12`) |
+| `0xF6` | 统一手柄报文 v2（含六轴）：`core_input_gamepad_abs` / `core_input_gamepad_motion` / `core_input_gamepad_btn` | 同 `0xF9` 的 16B + gyro_x/y/z、accel_x/y/z（i16×6 LE，共 28B） | 30 (`0x1E`) |
 
 > `down` 字段：0 = 释放，非 0 = 按下。
 
@@ -113,7 +96,7 @@ payload[0] = subcmd，之后为对应参数。
 
 ## CMD 0xFB — vmouse 状态输出
 
-payload 9 字节，`vmouse_t` 内存二进制。由 Pico **直接转发到网络侧**（TCP vmouse 通道 + UDP cursor），不做触摸转换。
+payload 9 字节，`vmouse_t` 内存二进制。写入设备的光标位置/显示/按下状态，并经 PHLink v2 的 `POINTER` 推送给订阅了 POINTER 的会话（仅在光标显示方式为「虚拟光标（0）」时推送）；不做触摸转换。原 TCP vmouse 通道与 UDP cursor 已删除。
 
 ```
 55 AA 0A FB [x:i32 LE] [y:i32 LE] [state:u8]
@@ -181,6 +164,24 @@ payload 16 字节。将上位机采集的标准手柄状态注入映射引擎，
 | 19 | `0x15` | EXTRA_2 |
 
 > 按键采用边沿检测：上一帧到当前帧的差分触发 `core_input_gamepad_btn`，与键盘/鼠标边沿逻辑一致。由映射引擎处理按键→映射查询；若有 Lua 脚本声明了 `on_gamepad_btn`，则 Lua 先拦截。
+
+## CMD 0xFC 子命令 0xF6 — 统一手柄报文 v2（含六轴）
+
+payload 28 字节：前 16 字节与 `0xF9` 完全相同，后接六轴 12 字节（各 i16 LE）。在注入摇杆/扳机/按键的同时调用 `core_input_gamepad_motion`，用于转发带六轴的手柄输入。
+
+```
+55 AA 1E FC F6 [ls_x:2] [ls_y:2] [rs_x:2] [rs_y:2] [lt:2] [rt:2] [buttons:4] [gyro:2×3] [accel:2×3]
+```
+
+| 偏移 | 字段 | 类型 | 说明 |
+|------|------|------|------|
+| 0–15 | 基础字段 | — | 与 `0xF9` 相同（6×i16 摇杆/扳机 + buttons u32） |
+| 16–21 | gyro_x / gyro_y / gyro_z | i16 LE×3 | 陀螺仪角速度，±32767 = ±2000 dps |
+| 22–27 | accel_x / accel_y / accel_z | i16 LE×3 | 加速度计，±32767 = ±4 g（DS5 原生轴序） |
+
+> LEN = 1(CMD) + 1(subcmd) + 28(payload) = 30 (`0x1E`)。PHLink v2 的 `INPUT_GAMEPAD (0x52)` 与它共用同一张按键位映射表。
+
+---
 
 **手柄参数配置**（持久化存储）：
 

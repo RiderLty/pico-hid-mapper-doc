@@ -33,6 +33,7 @@ Lua 引擎 (bitmap 过滤: 只有你声明监听的键/事件才进入 Lua VM)
 
 ```
 Web 前端 / LuaEditorDialog → WebSocket CMD 0x01 → ws_ipc → lua_binder_on_custom_event
+PIO 口控制帧 CMD 0xFA    → handle_control_frame → lua_binder_on_custom_event   （PIO Device 口 HID / vendor 控制通道）
 PHLink LUA_EVENT (0x54)  → lua_binder_on_custom_event   （PHBox Link 等上位机，USB/UDP/串口）
 ```
 
@@ -127,7 +128,7 @@ end
 function tick(dt_us)
 end
 
--- 自定义字符串事件 (来自 WebSocket / PHLink 上位机)
+-- 自定义字符串事件 (来自 WebSocket / PIO 控制帧 / PHLink 上位机)
 function on_custom_event(str)
     return false
 end
@@ -239,7 +240,7 @@ end
 | `on_mouse_move(dx, dy)` | `dx,dy`: 本次相对移动像素 (int, 可正可负) | `true`=拦截 (dx/dy 归零) | 已 `enable_listen_mouse_move` 且有移动时。 |
 | `on_mouse_wheel(wheel)` | `wheel`: 本次滚轮量 (int, 可正可负) | `true`=拦截 (wheel 归零) | 已 `enable_listen_mouse_wheel` 且有滚动时。 |
 | `on_gamepad_btn(code, pressed)` | `code`: 手柄按键码 (0x01–0x1B, 见 [手柄按键码表](#手柄按键码)); `pressed`: bool | `true`=拦截 | 仅对 `enable_listen_gamepad_btn` 声明过的按键、边沿。 |
-| `on_custom_event(str)` | `str`: 字符串, 最大 **128 字节** (WS) / **60 字节** (HID) | `true`=拦截 | 外部通过 WebSocket (CMD 0x01) 或 HID CMD 0xFA 发送文本时触发。**无需 enable_listen**。 |
+| `on_custom_event(str)` | `str`: 字符串, 最大 **128 字节** (WS) / **60 字节** (PIO 控制帧 0xFA) / **255 字节** (PHLink) | `true`=拦截 | 外部通过 WebSocket (CMD 0x01)、PIO 口控制帧 CMD 0xFA 或 PHLink LUA_EVENT (0x54) 发送文本时触发。**无需 enable_listen**。 |
 | `on_boot_button(pressed)` | `pressed`: bool (true=按下, false=松开) | 忽略 | 板载 BOOTSEL 按键状态变化时触发 (固件消抖确认, 约 20–30ms 延迟)。**无需 enable_listen**, 无拦截语义, 仅定义了此函数的脚本才会收到事件。 |
 | `on_touchpad(meta, dims, x0, y0, ..., x9, y9)` | 见 [触摸板](#触摸板-on-touchpad) | 忽略 | 手柄触摸板快照：触点数据**变化时整帧上报**（固件逐字节去重，静止不调用）；拔出补发一帧全零。**无需 enable_listen**, 无拦截语义。 |
 | `on_vision(kind, data, src)` | `kind`: int（0=检测 YOLO，1=OCR，2=模板匹配）；`data`: 二进制字符串（8 字节结果头 + 条目）；`src`: 来源连接编号 | 忽略 | vPointer App 发来一条视觉结果时触发。**无需 enable_listen**, 无拦截语义。格式见[视觉链路](/api/vision-link)。 |
@@ -594,7 +595,7 @@ vPointer App 的视觉识别结果经统一链路协议 PHLink（USB 直连优�
 | API | 参数 | 返回 | 说明 |
 |------|------|------|------|
 | `on_vision(kind, data, src)` | `kind`: int（0=检测 YOLO，1=OCR，2=模板匹配）；`data`: 二进制字符串（8 字节结果头 + 条目）；`src`: 来源连接编号 | 忽略 | 广播入口（无需 enable_listen），每收到一条结果调用一次，无拦截语义。 |
-| `vision_send(type, data[, dst])` | `type`: `VISION_PAUSE`/`VISION_RESUME`/`VISION_OCR_REQUEST`/`VISION_OCR_CONFIG`/`VISION_TEMPLATE_REQUEST`（0x40..0x44）；`data`: 二进制字符串，≤256 字节（可省略）；`dst`: 目标连接（省略=最近发来结果的那台） | bool | 非阻塞。没有连着的视觉 App 或队列满返回 false。 |
+| `vision_send(type, data[, dst])` | `type`: `VISION_PAUSE`/`VISION_RESUME`/`VISION_OCR_REQUEST`/`VISION_OCR_CONFIG`/`VISION_TEMPLATE_REQUEST`（0x40..0x44）；`data`: 二进制字符串，≤256 字节（可省略）；`dst`: 目标连接（省略=最近发来结果的那台） | bool | 非阻塞。没有连着的视觉 App 或队列满返回 false。旧版数字指令 0x01~0x06 已废弃，传入会返回 false 并在日志提示一次。 |
 
 **结果头（所有 kind 共用，8 字节，小端）**：`local req_id, status, flags, age_ms, count = string.unpack("<I2BBI2I2", data)`
 
@@ -682,7 +683,7 @@ dkb_key(0xE0, true); dkb_key(0x06, true); dkb_key(0x06, false); dkb_key(0xE0, fa
 
 `dmo_` = direct mouse output（直接鼠标输出）。与上面的 `input_mouse_move` 不同：这一组**不经过映射引擎**，直接把位移、滚轮、按键作为一台 USB 鼠标发给手机/电脑——脚本给多少像素光标就走多少（不乘"鼠标速度"倍率）。
 
-只在「光标显示方式 → 直接鼠标」或「目标平台 → 苹果」（苹果模式下除「关闭」外的选择都按直接鼠标运行）下可用；切换后设备热重载 USB 生效。未启用时这些函数不报错，只是什么都不做。
+只在「光标显示方式 → 直接鼠标」或苹果模式下（「融合器光标」「绝对鼠标(iPad)」「绝对鼠标(iPhone)」按所选生效，其余方式按直接鼠标运行）可用；切换后设备热重载 USB 生效。未启用时这些函数不报错，只是什么都不做。
 
 > **只用于直接控制宿主光标**。要让设备做视角/触屏/映射动作，用 `input_mouse_move` / `move_view_offset` / `touch_*`——`dmo_*` 不经过映射，映射开关与映射配置对它完全无效。
 
@@ -1444,7 +1445,7 @@ end
 **前置**（面板里改完必须重启设备）：
 
 - 键盘：「参数配置 → 键盘直通」打开
-- 鼠标：「参数配置 → 光标显示方式 → 直接鼠标」，或「PICO 系统配置 → 目标平台 → 苹果」
+- 鼠标：「参数配置 → 光标 → 光标显示方式 → 直接鼠标」，或「PICO 系统配置 → 目标平台 → 苹果」
 
 **用法**：在面板底部「发送文本到 Lua」输入下面任一指令（也可经 WebSocket CMD 0x01 发送）：
 
@@ -1542,7 +1543,7 @@ end
 
 ### 外部指令控制 (on_custom_event + 参数解码 + print 回传)
 
-`on_custom_event` 是与外界双向通信的核心入口。外部可通过 WebSocket 或 HID 发送文本指令，脚本解码参数执行，再用 `print()` 回传结果。**无需 `enable_listen`** — 只要定义了 `on_custom_event` 就会触发。
+`on_custom_event` 是与外界双向通信的核心入口。外部可通过 WebSocket、PIO 口控制帧 CMD 0xFA 或 PHLink LUA_EVENT 发送文本指令，脚本解码参数执行，再用 `print()` 回传结果。**无需 `enable_listen`** — 只要定义了 `on_custom_event` 就会触发。
 
 ```lua
 -- 指令格式:
@@ -1604,7 +1605,7 @@ echo -ne '\x01tap(540,1200)' | websocat ws://192.168.73.1:80/ws
 
 上位机经 PHLink 发 `LUA_EVENT`（type `0x54`，payload 即字符串）同样触发 `on_custom_event`。
 
-> WS 路径最大 128 字节，PHLink 路径最大 255 字节。超出截断。
+> WS 路径最大 128 字节，PIO 控制帧 0xFA 最大 60 字节，PHLink 路径最大 255 字节。超出截断。
 
 ### BOOTSEL 按键 (on_boot_button)
 
@@ -1746,6 +1747,20 @@ function tick(dt_us) end
 
 ## 上传与调试
 
+### 工作台界面
+
+「设备 → 脚本工作台」（Lua 工作台）编辑的是整份多模块项目。顶部工具栏：**加载到内存**（⌘/Ctrl+S，写入设备 RAM 并热重载）、**写入存储**（⌘/Ctrl+Shift+S，持久化到 flash）、**AI 助手**、全屏。左侧菜单分五页：
+
+| 页面 | 功能 |
+| --- | --- |
+| **模块** | 项目内文件管理：新建（Alt+N）、导入模块（可多选或拖入 `.lua`）、重命名、复制、删除、启用 / 停用、调整顺序（列表顺序 = 执行顺序）。最多 32 个模块、模块总大小 ≤ 64KB；设备最多加载排在前面的 16 个启用模块。导入同名模块会先弹窗让你选「覆盖同名 / 重命名 / 取消」。 |
+| **参数** | 脚本参数页（`define_param` 声明的参数）：应用 / 保存参数，以及已停用模块的参数值；详见「脚本参数」。 |
+| **项目** | 管理整份项目：点击或拖入 `.luaproj` 文件导入（会替换编辑器里的整个项目；`.lua` 是模块，请到「模块」页导入）；「导出当前项目」可保存到浏览器项目库或导出为 `.luaproj` 文件；「浏览器项目库」支持打开（仅放入编辑器）、打开并加载到设备内存、下载为文件、删除。 |
+| **工坊** | Lua 创意工坊：浏览 / 搜索工坊源里的模块与整合包，点击「导入」——模块追加到当前项目末尾，整合包保存到「项目」页的浏览器项目库；两者都不会自动加载到设备。可添加 / 删除工坊源（填写返回 pico-workshop 目录头的地址，需允许跨域）。 |
+| **设备** | 查看运行状态与板载存储；「重新读取」把设备内存里的项目读回编辑器；「重置为模板 / 重置为空模板 / 清空设备存储」；「触控预览」。 |
+
+编辑器每 5 秒把未保存的内容自动存为浏览器草稿；重新打开工作台时若草稿与设备项目不同会自动恢复，可点「重新读取」放弃草稿改用设备版本。点「加载到内存」前浏览器也会保留一份备份，用于设备重启后找回尚未写入存储的项目。
+
 ### 上传项目
 
 面板「Lua 工作台」里编辑的是**整份多模块项目**：
@@ -1782,6 +1797,30 @@ HTTP 层面对应：
 
 > **双向通信**: `print`/`warn` 是脚本主动向主机推送消息的唯一通道。配合 `on_custom_event` 接收指令，可构建 "主机发指令 → Lua 执行 → print 回报结果" 的完整交互。
 
+### AI 助手（Lua 工作台侧栏）
+
+点击工作台顶部「**AI 助手**」打开右侧聊天栏（窄屏会全屏显示）。AI 使用浏览器直连你配置的 OpenAI 兼容端点，按你的 API Key 计费；API Key 等配置保存在**设备闪存**（`/ai/cfg`），**不会随导出配置带出**。
+
+首次使用点「前往设置」（或聊天栏右上角齿轮）：
+
+| 设置项 | 说明 |
+| --- | --- |
+| API 地址（OpenAI 兼容） | 兼容 `/chat/completions` 的端点，例如 `https://api.deepseek.com`；需支持浏览器跨域直连，可点「测试连接」验证。 |
+| 模型 | 默认 `deepseek-flash`，可改成该端点支持的其它模型。 |
+| API Key | 仅保存在设备上，浏览器直连 API 时使用。 |
+| 流式回复 | 端点不支持流式时可关闭。 |
+| 关闭模型思考模式 | 仅对支持 `thinking` 参数的端点有效。 |
+| 生成参数 | 温度；模型上下文窗口（默认 1M，按供应商标称值填写）；每轮输入上限（默认跟随上下文窗口，可单独设更小值控制单次请求体与费用）；回复长度上限（`0` = 不限制；要限制建议 ≥8192，避免推理模型的思维链占满输出额度）。 |
+
+AI 助手可以：读取 / 搜索项目模块、精确替换或整文件重写内容、新建 / 重命名 / 删除（删除前会先向你确认）/ 启停模块、把编辑器项目热重载到设备内存（等效「加载到内存」，**不写 flash**）、读取设备日志、发送 `on_custom_event` 文本事件、调用屏幕点选让你在截图上指定坐标，以及为多步任务维护待办清单。持久化仍需你手动点「写入存储」；设备未激活时无法编辑或发送。
+
+- **观察窗**：聊天栏顶部一行显示上下文占用、输出速度、首字延迟、缓存命中率与本任务 / 本会话 token 用量；点开可看最近 8 轮明细、推理 token 等。端点未报告 usage 的项显示「未报告」或 `≈` 估算。
+- **上下文压缩**：接近上下文窗口或每轮输入上限的 80% 时提示并自动压缩较早记录（保留当前任务要点）；压缩通知会说明省略内容。
+- **对话回滚**：AI 面板空闲时连按两次 `Esc`，或点顶栏历史按钮、消息旁的回滚按钮，可回到某条用户消息发出之前——对话与编辑器里的项目（全部模块）一起还原，**设备上的脚本不受影响**。
+- **撤销**：顶栏撤销按钮撤销最近一次 AI 对编辑器的修改。
+- **清空**：清空对话会删除整段历史，之后从最小上下文重新开始（最省钱）。
+- 多步任务时输入框上方会显示 AI 维护的待办清单与进度。
+
 ---
 
 ## 常见坑
@@ -1801,5 +1840,5 @@ HTTP 层面对应：
 - **`on_custom_event` 里忘了 `return true`** → core 虽无默认处理，但返回 `false` 表示 "未处理"。
 - **把 `on_vision` 的 `data` 当文本或猜成中心/尺寸** → 它是二进制字符串：8 字节结果头之后，检测每条 12B（`class_id, score, x1, y1, x2, y2`，均为 u16 小端，坐标 0..65535 是框的左上/右下角）；用 `string.unpack("<I2I2I2I2I2I2", data, pos)` 解，格式见「视觉链路」一节。
 - **`on_vision` 里每帧 `print` 或改在 `tick()` 里轮询** → 回调按推理帧率触发，逐帧打印会拖慢 Lua；用 `get_now_us()` 每秒汇总一次即可。
-- **字符串超上限** → `on_custom_event` 的 `str` 会被截断 (WS:128B / HID:60B)。长指令用简短格式或拆分发送。
+- **字符串超上限** → `on_custom_event` 的 `str` 会被截断 (WS:128B / PIO 0xFA:60B / PHLink:255B)。长指令用简短格式或拆分发送。
 - **手柄 SELECT+RS 组合键** → 同时按下 SELECT + RS (右摇杆按下) 会**切换映射开关**（与槽位切槽热键不同，这是开/关切换）。切换时虚拟光标自动显示/隐藏。此行为在 `on_gamepad_btn` 之前执行，Lua **无法拦截**这个组合键。
