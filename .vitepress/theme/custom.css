@@ -24,6 +24,26 @@
   -webkit-text-fill-color: transparent;
 }
 
+/* 首页 Hero 外部按钮图标（随按钮文字色自适应）：QQ 企鹅 / 购物车 */
+.VPHero .actions a[href^="https://qm.qq.com"]::before,
+.VPHero .actions a[href^="https://www.goofish.com"]::before {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 6px;
+  vertical-align: -0.14em;
+  background-color: currentColor;
+}
+.VPHero .actions a[href^="https://qm.qq.com"]::before {
+  -webkit-mask: url('/qq.svg') no-repeat center / contain;
+  mask: url('/qq.svg') no-repeat center / contain;
+}
+.VPHero .actions a[href^="https://www.goofish.com"]::before {
+  -webkit-mask: url('/cart.svg') no-repeat center / contain;
+  mask: url('/cart.svg') no-repeat center / contain;
+}
+
 /* 首页 feature 图标 */
 .VPFeature .icon {
   font-size: 24px;

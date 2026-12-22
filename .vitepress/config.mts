@@ -79,6 +79,7 @@ export default defineConfig({
 
     nav: [
       { text: '快速开始', link: '/quick-start' },
+      { text: '下载', link: '/download' },
       { text: '文档', link: '/api/' },
       { text: '更新日志', link: '/api/changelog' },
       // public/ 下的独立控制页（非 VitePress 页面），整页跳转由主题层处理
@@ -95,7 +96,7 @@ export default defineConfig({
             { text: '外接显示器 / 采集卡', link: '/api/external-display' },
             { text: '映射配置说明', link: '/api/mapper-config' },
             { text: '按键转换（input_remap）', link: '/api/input-remap' },
-            { text: '触屏转发（touch_forwarder）', link: '/api/touch-forwarder' },
+            { text: '触屏转发（vPointer App）', link: '/api/touch-forwarder' },
             { text: '55 AA 控制帧', link: '/api/hid-api' },
             { text: 'WebSocket API', link: '/api/ws-api' },
             { text: 'Lua 脚本 API', link: '/api/lua-api' },

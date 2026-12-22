@@ -4,7 +4,9 @@
 
 ## 你需要准备
 
-**RP2350 定制开发板** — 键鼠 ，具有数据传输功能的数据线
+- **RP2350 定制开发板** — 键鼠，具有数据传输功能的数据线
+- **安卓手机** — 安装 [vPointer App](https://cdn.rd5isto.top/vpoint/latest.apk)（虚拟光标 / 端口转发 / 触屏转发）
+- **Windows 电脑（可选）** — 安装 [PHBox Link](https://cdn.rd5isto.top/phboxlink/latest.exe) 上位机（需要 [.NET Desktop Runtime 8](https://dotnet.microsoft.com/zh-cn/download/dotnet/8.0)；也可下载[完整版](https://cdn.rd5isto.top/phboxlink/latest-full.exe)）
 
 ## 第一步：连接设备
 
@@ -102,6 +104,12 @@
 - **苹果（iPhone / iPad）** — Safari 直接打开 `http://192.168.73.1/`，不影响 Wi-Fi 上网；
 - **安卓** — 断开手机的移动数据 / Wi-Fi 再访问 `http://192.168.73.1/`。或者是用下文的端口转发APP；
 
+### 极简模式与高级模式
+
+面板首次在 PICO 上打开默认进入**极简模式**：只有一页，按顺序完成 ① 上传屏幕截图 → ② 屏幕（尺寸/旋转）→ ③ 映射切换键 → ④ 灵敏度 → ⑤ 已连接设备 → ⑥ 光标与目标平台，底部点「保存」即可同时保存配置与设备参数。
+
+需要编辑按键映射或使用更多功能时，点面板最下方的「**极简 | 高级**」切到**高级模式**（设备 / 映射 / FN层 / 屏幕 / 轮盘 分页）；模式选择记在浏览器里，不写入设备。
+
 ## 第三步：平台设置
 
 ### 苹果（iPhone / iPad）
@@ -139,12 +147,12 @@
 
 ### 安卓：虚拟光标（vPointer）
 
-[vPointer](https://github.com/RiderLty/vpointer) 提供虚拟光标与端口转发：
+[下载 vPointer App](https://cdn.rd5isto.top/vpoint/latest.apk) 提供虚拟光标与端口转发（Android 8.0 及以上）：
 
 1. 安装并打开 vPointer，授予悬浮窗权限，关闭后台优化与电池优化，保持后台运行。
 2. 在「端口转发」Tab 启动转发，用手机浏览器打开 `http://127.0.0.1:8000` 进入配置面板。
 3. 虚拟光标随鼠标移动显示。安卓限制直接访问 USB 网卡，经转发后正常联网也能访问面板。
-4. （可选）光标默认经网卡传输。如果网卡会被关闭或被网线屏蔽，可在「参数配置」打开「USB 直连（vPointer）」并保存；首次连接时系统会询问是否允许 vPointer 访问 USB 设备，选择 vPointer 并勾选「始终允许」，之后插上自动连接。
+4. （可选）光标默认经 USB 网卡传输（PHLink UDP 6540）。如果网卡会被关闭或被网线屏蔽，可在「参数配置 → 光标」打开「WinUSB 接口（PHLink）」并保存；首次连接时系统会询问是否允许 vPointer 访问 USB 设备，选择 vPointer 并勾选「始终允许」，之后插上自动连接。
 
 ## 第四步：配置设备与映射
 
@@ -154,6 +162,8 @@
 2. **检查方向** — 安卓保持「自动」即可（需 vPointer 运行并上报方向）；苹果不能自动检测，按第三步「平台设置」手动设置屏幕与鼠标方向。方向不正确时，可在「PICO 配置 → 屏幕旋转方向」或「参数配置 → 旋转 → 屏幕旋转方向」手动调整。
 
 ### 编辑并保存映射
+
+> 极简模式下请先切到「高级」模式（面板最下方「极简 | 高级」）。
 
 1. 点击屏幕对应位置放置触摸点，再按一下要绑定的键即可完成映射（也支持点选鼠标 / 手柄按键）。
 2. 触摸点可拖动调整位置；选中触点后滚动滚轮可调整作用半径。
@@ -180,12 +190,12 @@
 
 ## 进阶
 
-- 了解 [55 AA 控制帧](/api/hid-api)，可通过串口发送控制指令，实现自定义上位机
+- 了解 [55 AA 控制帧](/api/hid-api)，可通过 PIO 口 Device 模式发送控制指令，实现自定义上位机
 - 学习 [Lua 脚本](/api/lua-api) 编写自定义宏，实现压枪、连招、一键丢弃等高级功能
-- 通过 [WebSocket API](/api/ws-api) 或串口 [55 AA 帧](/api/hid-api#cmd-0xfa-自定义事件) 向 Lua 发送自定义指令，实现外部程序联动
-- 使用 [MAKCU 串口控制](/api/serial-api)，通过板载 USB 转串口远程控制键鼠（115200 握手后可切换到工作波特率）
+- 通过 [WebSocket API](/api/ws-api) 或 PHLink（LUA_EVENT）向 Lua 发送自定义指令，实现外部程序联动
+- 使用 [MAKCU 串口控制](/api/serial-api)，通过板载 USB 转串口远程控制键鼠（115200 握手后可切换到工作波特率）；也可在「参数配置 → 控制协议」切换 Ferrum Legacy、PHLink v2（[PHBox Link](https://cdn.rd5isto.top/phboxlink/latest.exe)）或 KMBox Net
 
-映射配置说明、各接口完整文档（55 AA 控制帧 / WebSocket / Lua 脚本 / 串口协议 MAKCU）与键码参考，见 **[文档中心](/api/)**。
+映射配置说明、各接口完整文档（55 AA 控制帧 / WebSocket / Lua 脚本 / 串口协议 / PHLink / KMBox Net）与键码参考，见 **[文档中心](/api/)**。
 
 ## 常见问题
 

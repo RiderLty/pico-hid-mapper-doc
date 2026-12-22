@@ -2,7 +2,7 @@
 
 > 📥 **下载此API文档**：<a href="/api/serial-api.md" download>serial-api.md</a>
 
-设备的 UART 串口（GPIO2/3，8N1）默认使用 **MAKCU 协议族**；也可在面板「参数配置 → 控制协议」切换为 **Ferrum Legacy API**（见「Ferrum Legacy 模式」）、**PHLink**（PHBox Link 上位机专用，见「PHLink 模式」）或走 USB 网卡的 **KMBox Net**（见「KMBox Net 模式」），四者只能选一个。设备开机默认 115200；MAKCU 主机先发送 `DE AD 05 00 A5 <baud LE32>` 握手帧，再切换到目标工作波特率（常用 4M）。握手、`km.version()`、`km.baud(n)` 和 V2 `0xB1` 属于传输控制，不受授权状态阻断；这样未激活设备仍能被网页发现、切速和连接。MAKCU 文本/V2 的实际键鼠注入、配置与调度命令受授权门控。运行期切速后重启恢复 115200。协议提供鼠标/键盘注入、连点、定时按压、字符串输入、平滑移动、按键锁定与物理输入屏蔽、状态遥测等能力。
+设备的 UART 串口（GPIO2/3，8N1）默认使用 **MAKCU 协议族**；也可在面板「参数配置 → 控制协议」切换为 **Ferrum Legacy API**（见「Ferrum Legacy 模式」）、**PHLink**（v9.0.0 起为 PHLink v2 统一链路协议，PHBox Link 上位机专用，见「PHLink 模式」）或走 USB 网卡的 **KMBox Net**（见「KMBox Net 模式」），四者只能选一个。设备开机默认 115200；MAKCU 主机先发送 `DE AD 05 00 A5 <baud LE32>` 握手帧，再切换到目标工作波特率（常用 4M）。握手、`km.version()`、`km.baud(n)` 和 V2 `0xB1` 属于传输控制，不受授权状态阻断；这样未激活设备仍能被网页发现、切速和连接。MAKCU 文本/V2 的实际键鼠注入、配置与调度命令受授权门控。运行期切速后重启恢复 115200。协议提供鼠标/键盘注入、连点、定时按压、字符串输入、平滑移动、按键锁定与物理输入屏蔽、状态遥测等能力。
 
 ## 命令通道
 
@@ -55,14 +55,16 @@ DE AD 05 00 A5 <baud:uint32 little-endian>
 
 ## PHLink 模式
 
-面板「参数配置 → 控制协议」选 **PHLink** 后，串口改用二进制的 PHLink 统一链路协议，供 **PHBox Link** 上位机使用：
+面板「参数配置 → 控制协议」选 **PHLink** 后，串口改用二进制的 **PHLink v2** 统一链路协议（与 vPointer 的 WinUSB 接口 / UDP 6540 是同一套协议），供 [PHBox Link](https://cdn.rd5isto.top/phboxlink/latest.exe) 上位机使用：
 
-- 上位机连接后自动握手并切到高速波特率；断开或 1 秒内收不到有效数据时设备自动回到 115200。
-- 键鼠/手柄转发、光标显示、外接屏分辨率与旋转同步都经这一条串口完成。
-- PHBox Link 会在本机提供一个虚拟串口，原有 MAKCU / Ferrum 客户端连这个虚拟串口即可照常使用（命令经 PHLink 转给设备）。
+- 需要固件 v9.0.0 及支持 PHLink v2 的 PHBox Link；v9.0.0 起不兼容旧版 PHLink / 旧版上位机，需同时升级。
+- 串口开机为 115200 8N1。上位机连接后自动握手，并通过 PHLink 的 `SET_BAUD` 切到高速波特率：设备先在旧速率应答并排空，再切换；若 1 秒内没在新速率收到合法帧会自动回落 115200。速率不持久化，重启恢复 115200；会话空闲 3 秒自动关闭。
+- 键鼠/手柄转发、模拟输入、光标显示、外接屏分辨率与旋转同步都经这一条串口完成。
+- PHBox Link 会在本机提供一个虚拟串口，原有 MAKCU / Ferrum 客户端连这个虚拟串口即可照常使用（命令经 PHLink 的协议子命令转给设备）。
 - 选 PHLink 时串口不再直接响应 MAKCU 文本命令；没有 PHBox Link 的电脑请保持 MAKCU 模式。
-- 在电脑上显示光标：PHBox Link 选「PHBox Link 光标」，Pico 光标显示方式保持「虚拟光标」。手机上 vPointer 的光标服务也开着时两边都会显示，不需要哪边就关掉哪边。
-- 屏幕方向 / 分辨率：PHBox Link 选「修改」时以它为准（优先于手机 vPointer 上报和面板手动设置），选「不修改」时不干预。
+- PHLink 所有会话（USB 直连 / UDP 6540 / 串口）都可以使用模拟输入（鼠标 / 键盘 / 手柄含六轴 / 触摸 / Lua 事件）与协议桥（MAKCU / Ferrum / KMBox 子命令）；设备不按来源做授权门控。
+- 在电脑上显示光标：Pico 光标显示方式保持「虚拟光标」（旧版单独的「PHBox Link」光标方式已在 v9.0.0 并入「虚拟光标」，无需另行选择），再由 PHBox Link 打开自己的光标开关接收。手机上 vPointer 的光标服务也开着时两边都会显示，不需要哪边就关掉哪边。
+- 屏幕方向 / 分辨率：PHBox Link 打开「修改」时以它为准（优先于面板手动设置和手机 vPointer 上报），选「不修改」时不干预；此覆盖与光标显示方式无关。
 
 ## Ferrum Legacy 模式
 

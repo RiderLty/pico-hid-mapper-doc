@@ -4,8 +4,8 @@
 
 vPointer App 完成 YOLO / OCR / 模板匹配识别后，把结果发给板子；板子把完整结果交给 Lua 的 `on_vision(kind, data, src)`。Lua 需要控制识别（暂停、按需识别一次等）时调用 `vision_send(type, data[, dst])`。
 
-- 传输：App 与板子之间走统一链路协议 **PHLink**——USB 直连（「参数配置 → USB 直连」打开时优先）或 USB 网卡上的 UDP 6540，两条通道格式完全相同，App 自动选择。
-- 前提：板端固件与 vPointer 都是支持 PHLink 的版本（旧版 vPointer 无法与新固件通信，需同时升级）。
+- 传输：App 与板子之间走统一链路协议 **PHLink v2**——USB 直连（在「参数配置 → 光标 → WinUSB 接口（PHLink）」打开时优先）或 USB 网卡上的 UDP 6540，两条通道格式完全相同，App 自动选择。
+- 前提：板端固件与 vPointer 都是支持 PHLink v2 的版本（旧版 vPointer 无法与新固件通信，需同时升级）。
 - 所有多字节字段都是**小端**；`data` 是**二进制字符串**，必须用 `string.unpack` 按字节解析，不能当文本。
 
 ## on_vision(kind, data, src)
@@ -13,7 +13,7 @@ vPointer App 完成 YOLO / OCR / 模板匹配识别后，把结果发给板子�
 | 参数 | 说明 |
 |---|---|
 | `kind` | `0` = 检测（YOLO），`1` = OCR，`2` = 模板匹配 |
-| `data` | 完整结果（8 字节结果头 + 条目），最大约 1KB |
+| `data` | 完整结果（8 字节结果头 + 条目），最大 1024 字节（USB/UDP PHLink 会话上限；超长时截断并置 `flags` bit0） |
 | `src` | 发来结果的连接编号（同时连了多台设备时可区分来源；一般忽略） |
 
 广播入口，无需 `enable_listen`，无拦截语义。板端只保留最新未读结果（Lua 处理慢时旧结果被丢弃，不堆积延迟）。
@@ -79,12 +79,15 @@ pos = pos + 14
 | `VISION_TEMPLATE_REQUEST` | 0x44 | `req_id u16, 0 u16` | 模板匹配按需识别一次 |
 
 - 按需请求**一定会回包**（结果带回你的 `req_id`；暂停期间回 `status = 1`、`count = 0`）。`req_id` 用非 0 值。
-- TLV 格式：`tag u8 | len u16 | value`，即 `string.pack("<BI2", tag, #value) .. value`。
+- 旧版数字指令 `0x01`~`0x06`（如 `0x02` 暂停、`0x04` OCR）已废弃：传入会返回 `false`，日志会提示一次改用 `VISION_*` 常量。
+- TLV 格式：`tag u8 | len u16 | value`，即 `string.pack("<BI2", tag, #value) .. value`。未知 tag 忽略；同一 tag 出现多次时后者覆盖前者；长度越界时整条消息丢弃。
 
 | tag | 用于 | value |
 |---|---|---|
 | `0x01` ROI | OCR_REQUEST | 8 字节：`x1, y1, x2, y2`（u16，0..65535 归一化） |
 | `0x02` 白名单 | OCR_REQUEST（仅本次）/ OCR_CONFIG（全局，空串 = 清空） | UTF-8 字符集 |
+
+> `VISION_TEMPLATE_REQUEST` 当前没有定义 TLV tag，只带 `req_id` 与保留字段；`VISION_OCR_CONFIG` 中 `len = 0` 的白名单表示清空全局白名单。
 
 ## 示例
 

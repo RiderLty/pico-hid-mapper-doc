@@ -12,9 +12,9 @@ hero:
     - theme: brand
       text: 快速开始
       link: /quick-start
-    - theme: alt
-      text: 文档
-      link: /api/
+    - theme: brand
+      text: 下载安卓APP
+      link: https://cdn.rd5isto.top/vpoint/latest.apk
     - theme: alt
       text: QQ交流群
       link: https://qm.qq.com/cgi-bin/qm/qr?k=ADpjCCIKz79QSBBmKhr9fXjeGlEvnSUS&jump_from=webapi&authKey=l23Yp3dysdEgmHNrGUx52qHXUj36BKKZ86XfQ0AZy8D0nEXfETw1jHomeJR0ycjh
@@ -30,7 +30,7 @@ features:
     details: RP2350 定制开发板集成手机 Type-C 口、串口与两个 USB-A 主机口。键鼠直插，串口接电脑，无需拓展坞。
   - icon: 🔄
     title: 双 USB-A 键鼠直连
-    details: 键盘、鼠标、手柄直接插在板载 USB-A 主机口，映射在板内完成；上位机通过板载 USB 转串口（MAKCU 协议）控制。
+    details: 键盘、鼠标、手柄直接插在板载 USB-A 主机口，映射在板内完成；上位机通过板载 USB 转串口（MAKCU / PHLink 协议）控制。
   - icon: 📜
     title: Lua 脚本引擎
     details: 内置 Lua 5.4.6 解释器，支持按键宏、连点、时序序列、自定义事件，比静态配置更灵活。
@@ -48,7 +48,7 @@ features:
     details: 浏览器中通过串口连接设备，发送键鼠控制指令并查看调试信息。
   - icon: 🎮
     title: MAKCU 串口控制
-    details: 通过板载 USB 转串口远程控制键鼠，支持 MAKCU 文本、V2、私有扩展帧与握手切速。
+    details: 通过板载 USB 转串口远程控制键鼠，支持 MAKCU 文本、V2 与握手切速；也可切换为 PHLink v2 供 PHBox Link 使用。
 ---
 
 ## 它能做什么？
@@ -58,4 +58,4 @@ features:
 典型场景：
 - 🎮 **手游键鼠操控** — 用键盘 WASD 走位 + 鼠标控制视角
 - 🔫 **射击游戏辅助** — Lua 脚本编写压枪宏、连招，支持时序序列、自定义事件
-- 🤖 **自动化脚本** — 通过 WebSocket / 串口发送自定义事件到Lua脚本引擎
+- 🤖 **自动化脚本** — 通过 WebSocket / PHLink 发送自定义事件到 Lua 脚本引擎
