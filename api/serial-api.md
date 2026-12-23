@@ -1,8 +1,8 @@
-# 串口协议（MAKCU / Ferrum Legacy / PHLink）与 KMBox Net
+# 串口协议（MAKCU / Ferrum Legacy / PHLink / 仅日志）与 KMBox Net
 
 > 📥 **下载此API文档**：<a href="/api/serial-api.md" download>serial-api.md</a>
 
-设备的 UART 串口（GPIO2/3，8N1）默认使用 **MAKCU 协议族**；也可在面板「参数配置 → 控制协议」切换为 **Ferrum Legacy API**（见「Ferrum Legacy 模式」）、**PHLink**（v9.0.0 起为 PHLink v2 统一链路协议，PHBox Link 上位机专用，见「PHLink 模式」）或走 USB 网卡的 **KMBox Net**（见「KMBox Net 模式」），四者只能选一个。设备开机默认 115200；MAKCU 主机先发送 `DE AD 05 00 A5 <baud LE32>` 握手帧，再切换到目标工作波特率（常用 4M）。握手、`km.version()`、`km.baud(n)` 和 V2 `0xB1` 属于传输控制，不受授权状态阻断；这样未激活设备仍能被网页发现、切速和连接。MAKCU 文本/V2 的实际键鼠注入、配置与调度命令受授权门控。运行期切速后重启恢复 115200。协议提供鼠标/键盘注入、连点、定时按压、字符串输入、平滑移动、按键锁定与物理输入屏蔽、状态遥测等能力。
+设备的 UART 串口（GPIO2/3，8N1）默认使用 **MAKCU 协议族**；也可在面板「参数配置 → 控制协议」切换为 **Ferrum Legacy API**（见「Ferrum Legacy 模式」）、**PHLink**（v9.0.0 起为 PHLink v2 统一链路协议，PHBox Link 上位机专用，见「PHLink 模式」）、走 USB 网卡的 **KMBox Net**（见「KMBox Net 模式」）或 **仅日志**（固定 6M 输出 DEBUG 日志，见「仅日志 模式」），五者只能选一个。设备开机默认 115200；MAKCU 主机先发送 `DE AD 05 00 A5 <baud LE32>` 握手帧，再切换到目标工作波特率（常用 4M）。握手、`km.version()`、`km.baud(n)` 和 V2 `0xB1` 属于传输控制，不受授权状态阻断；这样未激活设备仍能被网页发现、切速和连接。MAKCU 文本/V2 的实际键鼠注入、配置与调度命令受授权门控。运行期切速后重启恢复 115200。协议提供鼠标/键盘注入、连点、定时按压、字符串输入、平滑移动、按键锁定与物理输入屏蔽、状态遥测等能力。
 
 ## 命令通道
 
@@ -108,6 +108,14 @@ Ferrum Legacy 是**纯鼠标**协议，没有键盘注入；与 MAKCU 的线上�
   切换协议会释放已注入的按键并解除屏蔽。
 - 排查用：面板「参数配置 → 调试 → 协议调试日志」打开并保存后，UDP 的收发会以 `[udp] RX/TX`
   行打印到面板「日志」（含原始字节），移动类命令按秒汇总；串口与 UDP 共用这个开关。
+
+## 仅日志 模式
+
+面板「参数配置 → 控制协议」选 **仅日志** 后，UART 固定为 **6000000 bps、8N1**，**只输出 DEBUG 日志**（GPIO2 TX），不接收也不响应任何控制命令（RX 忽略）。
+
+- 日志不依赖 USB 网卡或 WebSocket 连接：存储初始化并读到该配置后立即生效，开机过程、运行期以及死机/复位前最后一条 DEBUG 日志都会直接写入串口（阻塞写，6M 下约 0.2ms/100B）。
+- 重启后从 `param_cfg` 早期读取并切到 6M，无需先打开面板；适合接支持 6M 的 USB 转串口（如 CH343）排查"从开机到死机"的问题。
+- 仅调试用；正常使用时请切回 MAKCU / Ferrum Legacy / PHLink / KMBox Net。切回后恢复各自波特率（MAKCU 为 115200）。
 
 ## 手柄/陀螺视角输出（三协议通用）
 

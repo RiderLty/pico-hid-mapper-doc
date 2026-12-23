@@ -131,7 +131,7 @@ Lua 脚本通过 WebUI 上传管理，支持暂停/恢复/停止。脚本中使�
 | HID 触屏 | 手机 Type-C 口 HID 报告 | 向手机输出触屏事件 |
 | WinUSB 接口（PHLink） | 手机 Type-C 口原生 USB 上的 vendor 接口（不经网卡） | PHLink v2：vPointer 的光标、屏幕信息、视觉等可走 USB 直连；**默认关闭**，在「参数配置 → 光标 → WinUSB 接口（PHLink）」打开后优先于 UDP 连接，不可用时自动改走 UDP 6540 |
 | UDP 6540（PHLink） | USB 网卡，UDP 6540 | PHLink v2 网络回退通道：vPointer（含触摸转发）等客户端经 USB 网卡与设备通信（与 WinUSB 接口同一套协议） |
-| UART（MAKCU / Ferrum / PHLink） | 板载 USB 转串口（UART GPIO2/3），115200 开口，可切到 4M | 上位机键鼠控制协议；可在「参数配置 → 控制协议」切换 MAKCU（默认）、Ferrum Legacy、PHLink v2（PHBox Link）或 KMBox Net，详见 [串口协议](/api/serial-api) |
+| UART（MAKCU / Ferrum / PHLink / 仅日志） | 板载 USB 转串口（UART GPIO2/3），115200 开口，可切到 4M/6M | 上位机键鼠控制协议；可在「参数配置 → 控制协议」切换 MAKCU（默认）、Ferrum Legacy、PHLink v2（PHBox Link）、KMBox Net 或**仅日志**（固定 6M 只输出 DEBUG 日志），详见 [串口协议](/api/serial-api) |
 
 ### Android 手机访问
 
