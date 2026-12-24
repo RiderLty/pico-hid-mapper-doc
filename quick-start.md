@@ -152,7 +152,7 @@
 1. 安装并打开 vPointer，授予悬浮窗权限，关闭后台优化与电池优化，保持后台运行。
 2. 在「端口转发」Tab 启动转发，用手机浏览器打开 `http://127.0.0.1:8000` 进入配置面板。
 3. 虚拟光标随鼠标移动显示。安卓限制直接访问 USB 网卡，经转发后正常联网也能访问面板。
-4. （可选）光标默认经 USB 网卡传输（PHLink UDP 6540）。如果网卡会被关闭或被网线屏蔽，可在「参数配置 → 光标」打开「WinUSB 接口（PHLink）」并保存；首次连接时系统会询问是否允许 vPointer 访问 USB 设备，选择 vPointer 并勾选「始终允许」，之后插上自动连接。
+4. （可选）「WinUSB 接口（PHLink）」默认开启：vPointer 优先走 USB 直连（光标、显示信息、视觉等），不可用时自动回退到 USB 网卡上的 UDP 6540。首次连接时系统会询问是否允许 vPointer 访问 USB 设备，选择 vPointer 并勾选「始终允许」，之后插上自动连接；不需要 USB 直连时可在「参数配置 → 光标」关闭该接口并保存。
 
 ## 第四步：配置设备与映射
 
@@ -190,12 +190,12 @@
 
 ## 进阶
 
-- 了解 [55 AA 控制帧](/api/hid-api)，可通过 PIO 口 Device 模式发送控制指令，实现自定义上位机
+- 了解 [PHLink 协议](/api/phlink)，用 vPointer / PHBox Link 或自研上位机经 USB / UDP / 串口控制设备
 - 学习 [Lua 脚本](/api/lua-api) 编写自定义宏，实现压枪、连招、一键丢弃等高级功能
 - 通过 [WebSocket API](/api/ws-api) 或 PHLink（LUA_EVENT）向 Lua 发送自定义指令，实现外部程序联动
-- 使用 [MAKCU 串口控制](/api/serial-api)，通过板载 USB 转串口远程控制键鼠（115200 握手后可切换到工作波特率）；也可在「参数配置 → 控制协议」切换 Ferrum Legacy、PHLink v2（[PHBox Link](https://cdn.rd5isto.top/phboxlink/latest.exe)）或 KMBox Net
+- 使用 [串口协议](/api/serial-api)（MAKCU / Ferrum Legacy / PHLink / KMBox Net / 仅日志），通过板载 USB 转串口或 USB 网卡控制设备；PHLink 模式配合 [PHBox Link](https://cdn.rd5isto.top/phboxlink/latest.exe) 上位机使用
 
-映射配置说明、各接口完整文档（55 AA 控制帧 / WebSocket / Lua 脚本 / 串口协议 / PHLink / KMBox Net）与键码参考，见 **[文档中心](/api/)**。
+映射配置说明、各接口完整文档（PHLink 协议 / WebSocket / Lua 脚本 / 串口协议 / KMBox Net）与键码参考，见 **[文档中心](/api/)**。
 
 ## 常见问题
 

@@ -340,9 +340,9 @@
 | 光标显示位置 | 虚拟光标由隐藏切换为显示时强制移动到此坐标（屏幕像素）。`0,0` = 不重置（保持当前位置）。可点击「在屏幕点选」直接在截图上选位置。 |
 | 光标速度 | 鼠标移动速度倍率，`0` = 不调整（默认），`1.0` = 原始速度。 |
 | 滚轮速度 | 一格滚轮折算的屏幕像素，`0` = 默认（64）。 |
-| WinUSB 接口（PHLink） | **默认关闭**。开启后在原生 USB 口追加 PHLink 的 vendor/WinUSB 接口（class `0xFF` / `0x56` / `0x51`），vPointer 等客户端可走 USB 直连（优先），关闭时回退到 USB 网卡上的 UDP 6540。保存后 USB 热重载生效。原 PIO 口「隐藏 WinUSB 接口」开关已删除：PIO 口 Device 模式始终同时枚举 HID + WinUSB 接口。 |
+| WinUSB 接口（PHLink） | **默认开启**。开启后在原生 USB 口追加 PHLink 的 vendor/WinUSB 接口（class `0xFF` / `0x56` / `0x51`），vPointer / PHBox Link 等客户端走 USB 直连（优先），关闭时回退到 USB 网卡上的 UDP 6540。保存后 USB 热重载生效。PIO 口 Device 模式已改为单一 WinUSB 接口（独立设备 `2E8A:C9D2`），原 HID 接口与 55 AA 控制帧已移除。 |
 | 按键重映射 | 把键盘 / 鼠标 / 手柄的物理按键一对一转换成另一种按键，详见[按键重映射（input_remap）](/api/input-remap)。 |
-| 控制协议 | 串口使用的协议，五选一：**MAKCU**（默认）/ **Ferrum Legacy** / **KMBox Net**（走 USB 网卡 UDP）/ **仅日志** / **PHLink**（v9.0.0 起为 PHLink v2，供 PHBox Link 上位机使用）（固定 6M 串口，只输出 DEBUG 日志，从开机到死机；不接收命令），保存后立即生效；详见[串口协议](/api/serial-api)。 |
+| 控制协议 | 控制协议五选一：**MAKCU**（默认）/ **Ferrum Legacy** / **PHLink**（v9.0.0 起为 PHLink v2，供 PHBox Link 上位机使用）/ **KMBox Net**（走 USB 网卡 UDP，可填端口）/ **仅日志**（固定 6M 串口，只输出 DEBUG 日志，从开机到死机；不接收命令），保存后立即生效；详见[串口协议](/api/serial-api)与 [PHLink 协议](/api/phlink)。 |
 | 回报率 | 全部 HID 输出接口的频率：1kHz（默认）/ 500Hz / 250Hz / 125Hz，保存后 USB 热重载生效。 |
 | 视角自动释放超时 | 视角模式下停止输入后自动松开视角的时间（毫秒），`0` = 默认（400），负数 = 永不自动释放。 |
 

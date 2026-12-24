@@ -56,7 +56,7 @@ function on_custom_event(str)
 end
 ```
 
-> 触发 `on_custom_event` 的路径：WebSocket CMD 0x01（最大 128 字节）、PIO 口控制帧 CMD 0xFA（最大 60 字节）、PHLink LUA_EVENT 0x54（最大 255 字节，见 PHLink 协议）。超出截断。`print()` 输出经 WS 回传到所有连接的客户端。
+> 触发 `on_custom_event` 的路径：WebSocket CMD 0x01（最大 128 字节）、PHLink LUA_EVENT 0x54（最大 255 字节，见 [PHLink 协议](/api/phlink)）。超出截断。`print()` 输出经 WS 回传到所有连接的客户端。
 
 ---
 

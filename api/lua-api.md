@@ -33,8 +33,7 @@ Lua 引擎 (bitmap 过滤: 只有你声明监听的键/事件才进入 Lua VM)
 
 ```
 Web 前端 / LuaEditorDialog → WebSocket CMD 0x01 → ws_ipc → lua_binder_on_custom_event
-PIO 口控制帧 CMD 0xFA    → handle_control_frame → lua_binder_on_custom_event   （PIO Device 口 HID / vendor 控制通道）
-PHLink LUA_EVENT (0x54)  → lua_binder_on_custom_event   （PHBox Link 等上位机，USB/UDP/串口）
+PHLink LUA_EVENT (0x54)  → lua_binder_on_custom_event   （PHBox Link 等上位机，USB/UDP/串口/PIO WinUSB）
 ```
 
 板载 BOOTSEL 按键路径（触发 `on_boot_button(pressed)`）：
@@ -128,7 +127,7 @@ end
 function tick(dt_us)
 end
 
--- 自定义字符串事件 (来自 WebSocket / PIO 控制帧 / PHLink 上位机)
+-- 自定义字符串事件 (来自 WebSocket / PHLink 上位机)
 function on_custom_event(str)
     return false
 end
@@ -240,7 +239,7 @@ end
 | `on_mouse_move(dx, dy)` | `dx,dy`: 本次相对移动像素 (int, 可正可负) | `true`=拦截 (dx/dy 归零) | 已 `enable_listen_mouse_move` 且有移动时。 |
 | `on_mouse_wheel(wheel)` | `wheel`: 本次滚轮量 (int, 可正可负) | `true`=拦截 (wheel 归零) | 已 `enable_listen_mouse_wheel` 且有滚动时。 |
 | `on_gamepad_btn(code, pressed)` | `code`: 手柄按键码 (0x01–0x1B, 见 [手柄按键码表](#手柄按键码)); `pressed`: bool | `true`=拦截 | 仅对 `enable_listen_gamepad_btn` 声明过的按键、边沿。 |
-| `on_custom_event(str)` | `str`: 字符串, 最大 **128 字节** (WS) / **60 字节** (PIO 控制帧 0xFA) / **255 字节** (PHLink) | `true`=拦截 | 外部通过 WebSocket (CMD 0x01)、PIO 口控制帧 CMD 0xFA 或 PHLink LUA_EVENT (0x54) 发送文本时触发。**无需 enable_listen**。 |
+| `on_custom_event(str)` | `str`: 字符串, 最大 **128 字节** (WS) / **255 字节** (PHLink) | `true`=拦截 | 外部通过 WebSocket (CMD 0x01) 或 PHLink LUA_EVENT (0x54) 发送文本时触发。**无需 enable_listen**。 |
 | `on_boot_button(pressed)` | `pressed`: bool (true=按下, false=松开) | 忽略 | 板载 BOOTSEL 按键状态变化时触发 (固件消抖确认, 约 20–30ms 延迟)。**无需 enable_listen**, 无拦截语义, 仅定义了此函数的脚本才会收到事件。 |
 | `on_touchpad(meta, dims, x0, y0, ..., x9, y9)` | 见 [触摸板](#触摸板-on-touchpad) | 忽略 | 手柄触摸板快照：触点数据**变化时整帧上报**（固件逐字节去重，静止不调用）；拔出补发一帧全零。**无需 enable_listen**, 无拦截语义。 |
 | `on_vision(kind, data, src)` | `kind`: int（0=检测 YOLO，1=OCR，2=模板匹配）；`data`: 二进制字符串（8 字节结果头 + 条目）；`src`: 来源连接编号 | 忽略 | vPointer App 发来一条视觉结果时触发。**无需 enable_listen**, 无拦截语义。格式见[视觉链路](/api/vision-link)。 |
@@ -1543,7 +1542,7 @@ end
 
 ### 外部指令控制 (on_custom_event + 参数解码 + print 回传)
 
-`on_custom_event` 是与外界双向通信的核心入口。外部可通过 WebSocket、PIO 口控制帧 CMD 0xFA 或 PHLink LUA_EVENT 发送文本指令，脚本解码参数执行，再用 `print()` 回传结果。**无需 `enable_listen`** — 只要定义了 `on_custom_event` 就会触发。
+`on_custom_event` 是与外界双向通信的核心入口。外部可通过 WebSocket 或 PHLink LUA_EVENT 发送文本指令，脚本解码参数执行，再用 `print()` 回传结果。**无需 `enable_listen`** — 只要定义了 `on_custom_event` 就会触发。
 
 ```lua
 -- 指令格式:
@@ -1605,7 +1604,7 @@ echo -ne '\x01tap(540,1200)' | websocat ws://192.168.73.1:80/ws
 
 上位机经 PHLink 发 `LUA_EVENT`（type `0x54`，payload 即字符串）同样触发 `on_custom_event`。
 
-> WS 路径最大 128 字节，PIO 控制帧 0xFA 最大 60 字节，PHLink 路径最大 255 字节。超出截断。
+> WS 路径最大 128 字节，PHLink 路径最大 255 字节。超出截断。
 
 ### BOOTSEL 按键 (on_boot_button)
 
@@ -1840,5 +1839,5 @@ AI 助手可以：读取 / 搜索项目模块、精确替换或整文件重写�
 - **`on_custom_event` 里忘了 `return true`** → core 虽无默认处理，但返回 `false` 表示 "未处理"。
 - **把 `on_vision` 的 `data` 当文本或猜成中心/尺寸** → 它是二进制字符串：8 字节结果头之后，检测每条 12B（`class_id, score, x1, y1, x2, y2`，均为 u16 小端，坐标 0..65535 是框的左上/右下角）；用 `string.unpack("<I2I2I2I2I2I2", data, pos)` 解，格式见「视觉链路」一节。
 - **`on_vision` 里每帧 `print` 或改在 `tick()` 里轮询** → 回调按推理帧率触发，逐帧打印会拖慢 Lua；用 `get_now_us()` 每秒汇总一次即可。
-- **字符串超上限** → `on_custom_event` 的 `str` 会被截断 (WS:128B / PIO 0xFA:60B / PHLink:255B)。长指令用简短格式或拆分发送。
+- **字符串超上限** → `on_custom_event` 的 `str` 会被截断 (WS:128B / PHLink:255B)。长指令用简短格式或拆分发送。
 - **手柄 SELECT+RS 组合键** → 同时按下 SELECT + RS (右摇杆按下) 会**切换映射开关**（与槽位切槽热键不同，这是开/关切换）。切换时虚拟光标自动显示/隐藏。此行为在 `on_gamepad_btn` 之前执行，Lua **无法拦截**这个组合键。

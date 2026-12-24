@@ -4,7 +4,7 @@
 
 vPointer App 完成 YOLO / OCR / 模板匹配识别后，把结果发给板子；板子把完整结果交给 Lua 的 `on_vision(kind, data, src)`。Lua 需要控制识别（暂停、按需识别一次等）时调用 `vision_send(type, data[, dst])`。
 
-- 传输：App 与板子之间走统一链路协议 **PHLink v2**——USB 直连（在「参数配置 → 光标 → WinUSB 接口（PHLink）」打开时优先）或 USB 网卡上的 UDP 6540，两条通道格式完全相同，App 自动选择。
+- 传输：App 与板子之间走统一链路协议 **PHLink v2**——USB 直连（「参数配置 → 光标 → WinUSB 接口（PHLink）」，默认开启，开启时优先）或 USB 网卡上的 UDP 6540，两条通道格式完全相同，App 自动选择。完整帧格式与消息定义见 [PHLink 协议](/api/phlink)。
 - 前提：板端固件与 vPointer 都是支持 PHLink v2 的版本（旧版 vPointer 无法与新固件通信，需同时升级）。
 - 所有多字节字段都是**小端**；`data` 是**二进制字符串**，必须用 `string.unpack` 按字节解析，不能当文本。
 
