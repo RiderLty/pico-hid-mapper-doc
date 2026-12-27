@@ -60,7 +60,7 @@ PHLink v2 是设备对外的统一二进制链路协议，vPointer、PHBox Link�
 
 ### 1.4 串口（PHLink 模式）
 
-- 仅当「参数配置 → 控制协议」选 **PHLink**（`param_cfg` slot[11] = 3）时，UART 使用本协议；其它取值保持 MAKCU / Ferrum Legacy / KMBox Net 各自原生协议（见 [串口协议](/api/serial-api)）。
+- 仅当「参数配置 → 控制协议」选 **PHLink**（`param_cfg` slot[11] = 3，默认值）时，UART 使用本协议；其它取值保持 MAKCU / Ferrum Legacy / KMBox Net 各自原生协议（见 [串口协议](/api/serial-api)）。
 - 上电 115200 8N1，按 §2.1 解析，带 50ms 帧间超时；会话号 6，payload 上限 512。
 - 切速见 `SET_BAUD`（§4.2）。
 - PHBox Link 会在本机提供一个虚拟串口，原有 MAKCU / Ferrum 客户端连这个虚拟串口时，命令经 `0x60` / `0x62` 子命令透传。

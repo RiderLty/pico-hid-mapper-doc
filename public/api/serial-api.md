@@ -2,7 +2,7 @@
 
 > 📥 **下载此API文档**：<a href="/api/serial-api.md" download>serial-api.md</a>
 
-设备的 UART 串口（GPIO2/3，8N1）与 USB 网卡 UDP 支持多种控制协议，在面板「参数配置 → 控制协议」五选一：**MAKCU**（默认）、**Ferrum Legacy**、**PHLink**、**KMBox Net**、**仅日志**。
+设备的 UART 串口（GPIO2/3，8N1）与 USB 网卡 UDP 支持多种控制协议，在面板「参数配置 → 控制协议」五选一：**PHLink**（默认）、**MAKCU**、**Ferrum Legacy**、**KMBox Net**、**仅日志**。
 
 其中 PHLink 是设备自有的统一链路协议（完整规范见 [PHLink 协议](/api/phlink)）；MAKCU、Ferrum Legacy、KMBox Net 是第三方协议，固件只做兼容接入——它们的命令、帧格式与应答规则以上位机及各自官方文档为准，本文不重复。
 
@@ -10,9 +10,9 @@
 
 | 控制协议 | 链路 | 说明 |
 |------|------|------|
-| MAKCU（默认） | UART 串口 | 兼容 MAKCU 文本 / V2 上位机。设备开机 115200 8N1，由上位机按 MAKCU 方式握手并切换工作波特率（常用 4M，6M 也可用但可能不稳定）；运行期切速不持久化，重启恢复 115200。串口已不再接受旧 `55 AA` 私有扩展帧。 |
+| MAKCU | UART 串口 | 兼容 MAKCU 文本 / V2 上位机。设备开机 115200 8N1，由上位机按 MAKCU 方式握手并切换工作波特率（常用 4M，6M 也可用但可能不稳定）；运行期切速不持久化，重启恢复 115200。串口已不再接受旧 `55 AA` 私有扩展帧。 |
 | Ferrum Legacy | UART 串口 | 兼容 Ferrum Legacy 上位机（仅鼠标）。同一分组可设置「Ferrum 波特率」，`0` = 默认 115200。 |
-| PHLink | UART 串口 | PHLink v2 统一链路协议，供 [PHBox Link](https://cdn.rd5isto.top/phboxlink/latest.exe) 上位机使用，见下节。 |
+| PHLink（默认） | UART 串口 | PHLink v2 统一链路协议，供 [PHBox Link](https://cdn.rd5isto.top/phboxlink/latest.exe) 上位机使用，见下节。 |
 | KMBox Net | USB 网卡 UDP | 兼容 KMBox Net 上位机。IP 填面板地址（默认 `192.168.73.1`）；端口默认 `16896`，可在同一分组修改（53 / 67 / 68 / 5353 / 7777 被设备占用，填了会回落默认）；UUID 任意填写。上位机需运行在与设备原生 USB 口直连、能打开面板的机器上；USB 网卡关闭时不可用。固件只实现常用控制命令，加密、修改 IP / VID-PID 等管理命令仅应答或不生效。 |
 | 仅日志 | UART 串口 | 固定 6M 8N1，只输出 DEBUG 日志（含开机过程与复位前最后一条），不接收也不响应任何控制命令。适合接支持 6M 的 USB 转串口排查启动 / 死机问题。 |
 
