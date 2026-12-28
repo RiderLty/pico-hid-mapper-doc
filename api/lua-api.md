@@ -449,7 +449,7 @@ local data = define_param("协议/数据帧", {
 | `get_code_map(code)` | `code`: unified keycode (0x00–0xFE=HID 键盘键, 0x100+鼠标按钮, 0x200+手柄按键) | `idx, type, flags, coord_count, interval_count` / 无映射返回 **nil**。`type`: 0=PRESS, 1=MULT_PRESS, 2=SMART_TOGGLE, 3=WHEEL, 4=CLICK, 5=AUTO_FIRE, 6=DRAG, 7=TOGGLE。`flags` 按 type 划分命名空间: SMART_TOGGLE bit0=RELEASE_MOUSE, bit1=SEPARAT, bit2=TOUCH; WHEEL bit0=松开后关闭映射 (RELEASE_MAP_OFF)。 |
 | `get_key_map_by_index(idx)` | `idx`: 直接 key_maps 索引 (0-63) | `code, type, flags, coord_count, interval_count, coord_start, interval_start` / 越界返回 **nil**。用于遍历全部映射。 |
 | `get_key_coord(key_map_idx, step)` | 映射索引 + 步号 (0-based) | `x, y, r_px` (触控坐标 + 像素级随机半径) / 越界返回三个 **nil**。 |
-| `get_key_interval(key_map_idx, step)` | 映射索引 + 步号 (0-based) | `interval_ms` (毫秒) / 越界返回 **nil**。AUTO_FIRE 时 `step=0`=on_ms, `step=1`=off_ms。 |
+| `get_key_interval(key_map_idx, step)` | 映射索引 + 步号 (0-based) | `interval_ms` (毫秒) / 越界返回 **nil**。AUTO_FIRE 时 `step=0`=on_ms, `step=1`=off_ms，`step=2`/`step=3`=对应的随机偏移 ±ms（0=不随机）；CLICK 时 `step=0`=点击时间 ms，`step=1`=随机偏移 ±ms。 |
 
 > **命名约定**：接受**统一 16 位 CODE** 的接口一律用 `*_code_*` / `*_code`（`get_code_map` / `get_code_action_state` / `is_code_down`），
 > 带 `key` / `mouse` / `gamepad` 字样的接口只收**该设备自己的原始编号**。`get_key_map()` 是 `get_code_map()` 的旧名，作为兼容别名保留。
