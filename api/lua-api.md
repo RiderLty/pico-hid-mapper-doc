@@ -793,9 +793,51 @@ end
 
 | 函数 | 返回 | 说明 |
 |------|------|------|
-| `get_wheel_start_pos()` | `x, y` | 轮盘中心坐标。 |
-| `get_wheel_range()` | `range, shift_range` | 普通半径 / shift 疾跑半径。 |
-| `get_wheel_shift_range_type()` | `enable, hold_or_click, keep_on_released` | `enable` = 是否开启 shift 疾跑; `hold_or_click` = `true` 切换 (toggle) / `false` 按住 (hold); `keep_on_released` = 切换模式下松开 WASD 是否保持疾跑状态 (仅 toggle 模式有意义)。 |
+| `get_wheel_config()` | `table` | 轮盘完整配置（只读；构建自定义 Lua 轮盘时一次取全，字段见下）。配置尚未加载时返回 `nil`。 |
+| `get_wheel_start_pos()` | `x, y` | （旧接口）轮盘中心坐标。 |
+| `get_wheel_range()` | `range, shift_range` | （旧接口）普通半径 / shift 疾跑半径。 |
+| `get_wheel_shift_range_type()` | `enable, hold_or_click, keep_on_released` | （旧接口）`enable` = 是否开启 shift 疾跑; `hold_or_click` = `true` 切换 (toggle) / `false` 按住 (hold); `keep_on_released` = 切换模式下松开 WASD 是否保持疾跑状态 (仅 toggle 模式有意义)。 |
+
+### `get_wheel_config()` 返回字段
+
+一次调用返回构建自定义轮盘所需的全部固件配置。建议在 `init()` 里调用并缓存到全局变量（配置/槽位变更时会重新进入 `init()`）。
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `mode` | int | 内置算法：`-1` 固定 / `0` NN / `1` DD / `2` HT / `3` WL |
+| `center.x`, `center.y` | int | 轮盘中心，**触控坐标**（与 `touch_*` / `get_wheel_start_pos()` 同口径） |
+| `range` | number | 走路半径，归一化（相对屏幕宽）；触控半径 ≈ `range * screen.w * scale.x` |
+| `shift_range` | number | 疾跑半径，归一化 |
+| `rand_range` | number | 单次激活的整体随机偏移半径，归一化（`0` = 不随机） |
+| `shift.enable` | bool | 是否启用 shift 疾跑（`SHIFT_RANGE_ENABLE`） |
+| `shift.toggle` | bool | `true` = 按下切换 (toggle) / `false` = 按住 (hold) |
+| `shift.keep_on_released` | bool | toggle 模式下松开方向键是否保持疾跑（仅 toggle 有意义） |
+| `shift.swap` | bool | 疾跑 / 静步互换：`true` = 默认态为疾跑，按疾跑键切到普通半径（静步） |
+| `keys.up`, `keys.left`, `keys.down`, `keys.right` | int | 轮盘方向键（配置 `WHEEL.WASD`），HID 键码 |
+| `keys.sprint` | int | 疾跑键，**统一 16 位 CODE**（`0x000` 键盘 / `0x1xx` 鼠标 / `0x2xx` 手柄；已解析默认值，默认左 Shift `0xE1`） |
+| `force_recenter` | bool | 松开方向键后是否在轮盘中心补一次点击（强制回中） |
+| `screen.w`, `screen.h` | int | 屏幕像素尺寸 |
+| `scale.x`, `scale.y` | int | 像素→触控坐标缩放因子（等价 `get_scale()`） |
+
+> **DIY 纯 Lua 轮盘要点**：
+> - 方向键和疾跑键都先经过 Lua 拦截。用 `enable_listen_keys` / `enable_listen_mouse_btn` / `enable_listen_gamepad_btn` 声明后，在 `on_key` / `on_mouse_btn` / `on_gamepad_btn` 里返回 `true` 即接管（内置轮盘不会动）；返回 `false` 交回固件内置轮盘。
+> - `keys.sprint` 按统一 CODE 拆设备：`kind = code >> 8`（`0`=键盘 `on_key`，`1`=鼠标按钮 `on_mouse_btn`，`2`=手柄 `on_gamepad_btn`），`code & 0xFF` 才是设备原始编号。
+> - `shift.enable == false` 时固件不消费疾跑键、放行给普通映射，自定义轮盘也应放行。
+> - 一旦脚本拦截方向键，内置轮盘的强制回中（`force_recenter`）和整体随机偏移（`rand_range`）都不会执行，需要脚本自己实现。
+> - 用户自定义的轮盘参数请用 `define_param` 声明，不要改写固件配置（本接口只读）。
+
+```lua
+local W = get_wheel_config()
+function init()
+    W = get_wheel_config()
+    enable_listen_keys(W.keys.up, W.keys.left, W.keys.down, W.keys.right)
+    local sc = W.keys.sprint
+    local kind, code = sc >> 8, sc & 0xFF
+    if kind == 0 then enable_listen_keys(code)
+    elseif kind == 1 then enable_listen_mouse_btn(code)
+    else enable_listen_gamepad_btn(code) end
+end
+```
 
 ---
 
