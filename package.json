@@ -9,9 +9,11 @@
     "build": "node scripts/changelog-to-doc.mjs && vitepress build && node scripts/cdn-postbuild.mjs",
     "build:no-cdn": "node scripts/changelog-to-doc.mjs && vitepress build",
     "deploy:cdn": "bash scripts/deploy-cdn.sh",
-    "preview": "vitepress preview"
+    "preview": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy"
   },
   "devDependencies": {
-    "vitepress": "^1.6.3"
+    "vitepress": "^1.6.3",
+    "wrangler": "^4.114.0"
   }
 }
