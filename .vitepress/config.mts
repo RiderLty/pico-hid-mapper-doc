@@ -89,6 +89,14 @@ export default defineConfig({
     sidebar: {
       '/api/': [
         {
+          text: '配套应用',
+          items: [
+            { text: 'vPointer App（安卓）', link: '/api/vpointer' },
+            { text: '触屏转发（vPointer App）', link: '/api/touch-forwarder' },
+            { text: 'PHBox Link（Windows 上位机）', link: '/api/phboxlink' },
+          ],
+        },
+        {
           text: '文档',
           items: [
             { text: '总览', link: '/api/' },
@@ -96,7 +104,6 @@ export default defineConfig({
             { text: '外接显示器 / 采集卡', link: '/api/external-display' },
             { text: '映射配置说明', link: '/api/mapper-config' },
             { text: '按键转换（input_remap）', link: '/api/input-remap' },
-            { text: '触屏转发（vPointer App）', link: '/api/touch-forwarder' },
             { text: 'PHLink v2 协议', link: '/api/phlink' },
             { text: 'WebSocket API', link: '/api/ws-api' },
             { text: 'Lua 脚本 API', link: '/api/lua-api' },

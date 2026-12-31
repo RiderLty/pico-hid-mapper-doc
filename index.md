@@ -39,13 +39,16 @@ features:
     details: 内建 HTTP 服务器 + WebSocket 调试通道。浏览器上传配置、编辑 Lua 脚本、实时查看日志。
   - icon: 📱
     title: Android 适配
-    details: 无需配置网络，USB网卡免驱，手机直连自动分配 IP。搭配 vPointer 端口转发，浏览器访问 Web UI。
+    details: 搭配 vPointer App：内置配置页（自动转发，USB 直连优先）、虚拟光标、触摸转发、视觉识别与 WL 轮盘录制训练，无需配置网络。
   - icon: 🍎
     title: iPadOS / iPhone 适配
     details: 目标平台一键切换（或选自动，设备识别主机系统自行切换），iPad / iPhone 直连后以触控板 + 鼠标形态出现（系统原生免驱），映射照常生效。
+  - icon: 🖥️
+    title: 电脑上位机 PHBox Link
+    details: Windows 上位机，经板载串口或 PIO 口 WinUSB 连接：控制后台（电脑浏览器打开面板）、虚拟串口桥接、电脑端光标、键鼠 / 手柄转发与显示参数覆盖。
   - icon: 🛠️
-    title: 上位机工具
-    details: 浏览器中通过串口连接设备，发送键鼠控制指令并查看调试信息。
+    title: WebHID 工具
+    details: 浏览器中通过 USB 直接连接设备，发送键鼠控制指令并查看调试信息。
   - icon: 🎮
     title: MAKCU 串口控制
     details: 通过板载 USB 转串口远程控制键鼠，支持 MAKCU 文本、V2 与握手切速；也可切换为 PHLink v2 供 PHBox Link 使用。
